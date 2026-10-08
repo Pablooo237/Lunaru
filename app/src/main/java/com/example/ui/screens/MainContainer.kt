@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.viewmodel.LicenseState
 import com.example.viewmodel.SaaSViewModel
@@ -62,6 +63,7 @@ fun SaaSAppShell(viewModel: SaaSViewModel) {
     var selectedTab by remember { mutableIntStateOf(0) }
     val navigationHistory = remember { mutableStateListOf(0) }
     val navigateToTab by viewModel.navigateToTab.collectAsState()
+    val syncError by viewModel.syncError.collectAsState()
 
     LaunchedEffect(navigateToTab) {
         navigateToTab?.let { tab ->
@@ -163,17 +165,50 @@ fun SaaSAppShell(viewModel: SaaSViewModel) {
             }
         }
     ) { innerPadding ->
-        // Render current screen with transition
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            when (selectedTab) {
-                0 -> DashboardScreen(viewModel = viewModel)
-                1 -> CitasScreen(viewModel = viewModel)
-                2 -> HistorialScreen(viewModel = viewModel)
-                3 -> ConfiguracionScreen(viewModel = viewModel)
+            if (syncError != null) {
+                SyncErrorBanner(
+                    message = syncError ?: "",
+                    onRetry = { viewModel.retrySync() },
+                )
+            }
+            // Render current screen with transition
+            Box(modifier = Modifier.fillMaxSize()) {
+                when (selectedTab) {
+                    0 -> DashboardScreen(viewModel = viewModel)
+                    1 -> CitasScreen(viewModel = viewModel)
+                    2 -> HistorialScreen(viewModel = viewModel)
+                    3 -> ConfiguracionScreen(viewModel = viewModel)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SyncErrorBanner(message: String, onRetry: () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onRetry) {
+                Text("Reintentar", fontWeight = FontWeight.Bold)
             }
         }
     }

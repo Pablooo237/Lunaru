@@ -11,7 +11,6 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
-
 class SaaSViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = SaaSRepository()
@@ -27,6 +26,31 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
     val servicios = repository.servicios
     val config = repository.config
     val initError = repository.initError
+    val syncError = repository.syncError
+    val isLoadingData = repository.isLoadingData
+
+    // UI events (snackbars): emitted only after a write is confirmed by Firestore.
+    private val _events = MutableSharedFlow<AppEvent>(extraBufferCapacity = 8)
+    val events: SharedFlow<AppEvent> = _events.asSharedFlow()
+
+    private fun launchOp(successMessage: String? = null, block: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                block()
+                if (successMessage != null) {
+                    _events.emit(AppEvent.Success(successMessage))
+                }
+            } catch (e: Exception) {
+                _events.emit(
+                    AppEvent.Error(e.localizedMessage ?: "No se pudo guardar. Revisá tu conexión.")
+                )
+            }
+        }
+    }
+
+    fun retrySync() {
+        repository.retrySync()
+    }
 
     // Theme state ("LIGHT", "DARK", "SYSTEM")
     private val _themeMode = MutableStateFlow(themePrefs.getString("theme_mode", "SYSTEM") ?: "SYSTEM")
@@ -134,7 +158,27 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refreshLicenseManually() {
-        repository.forceRefreshLicense()
+        viewModelScope.launch {
+            try {
+                repository.forceRefreshLicense()
+            } catch (e: Exception) {
+                _events.emit(AppEvent.Error("No se pudo actualizar la licencia."))
+            }
+        }
+    }
+
+    // --- PHONE NORMALIZATION (Ecuador) ---
+    // Returns the normalized phone with country code, "" for blank input, or null if invalid.
+    fun normalizeEcuadorPhone(raw: String): String? {
+        val digits = raw.filter { it.isDigit() }
+        return when {
+            digits.isEmpty() -> ""
+            digits.startsWith("593") && digits.length == 12 -> "+$digits"
+            digits.startsWith("0") && digits.length == 10 -> "+593" + digits.drop(1)
+            digits.length == 9 -> "+593$digits"
+            digits.length >= 8 -> "+$digits"
+            else -> null
+        }
     }
 
     // --- TRANSACTION ACTIONS ---
@@ -150,7 +194,9 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
             nota = nota,
             timestamp = timestamp,
         )
-        repository.addTransaccion(trans)
+        launchOp("Ingreso registrado con éxito") {
+            repository.addTransaccion(trans)
+        }
     }
 
     fun saveExpense(concepto: String, categoria: String, empleado: String, monto: Double, metodoPago: String, nota: String, timestamp: Long = 0L) {
@@ -165,18 +211,34 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
             nota = nota,
             timestamp = timestamp,
         )
-        repository.addTransaccion(trans)
+        launchOp("Egreso registrado con éxito") {
+            repository.addTransaccion(trans)
+        }
     }
 
     fun deleteTransaction(id: String) {
-        repository.deleteTransaccion(id)
+        launchOp("Transacción eliminada") {
+            repository.deleteTransaccion(id)
+        }
     }
 
     // --- CLIENTE ACTIONS ---
     fun saveCliente(nombre: String, apellido: String, celular: String, onAlreadyExists: (() -> Unit)? = null, onSuccess: (() -> Unit)? = null) {
         val normalizedName = nombre.trim()
         val normalizedLastName = apellido.trim()
-        val normalizedCell = celular.trim().replace(" ", "").replace("-", "")
+
+        if (normalizedName.isBlank()) {
+            viewModelScope.launch { _events.emit(AppEvent.Error("El nombre es obligatorio.")) }
+            return
+        }
+
+        val normalizedCell = when (val n = normalizeEcuadorPhone(celular)) {
+            null -> {
+                viewModelScope.launch { _events.emit(AppEvent.Error("Número de celular inválido.")) }
+                return
+            }
+            else -> n
+        }
 
         val exists = clientes.value.any {
             (it.nombre.equals(normalizedName, ignoreCase = true)) &&
@@ -186,95 +248,116 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
 
         if (exists) {
             onAlreadyExists?.invoke()
+            viewModelScope.launch { _events.emit(AppEvent.Error("Esa clienta ya está registrada.")) }
             return
         }
 
         val cli = Cliente(nombre = normalizedName, apellido = normalizedLastName, celular = normalizedCell)
-        repository.addCliente(cli)
-        onSuccess?.invoke()
+        launchOp("Cliente guardado") {
+            repository.addCliente(cli)
+            onSuccess?.invoke()
+        }
     }
 
     fun updateCliente(cliente: Cliente) {
-        repository.updateCliente(cliente)
+        launchOp("Cliente actualizado") {
+            repository.updateCliente(cliente)
+        }
     }
 
     fun deleteCliente(clienteId: String) {
-        repository.deleteCliente(clienteId)
+        launchOp("Cliente eliminado") {
+            repository.deleteCliente(clienteId)
+        }
     }
 
     // --- CITAS ACTIONS & SCHEDULING ---
     fun saveCita(cliente: Cliente?, clienteNombreManual: String, clienteCelularManual: String, servicio: String, empleado: Empleado?, fecha: String, hora: String, duracion: Int) {
         val cNombre = cliente?.fullName() ?: clienteNombreManual
-        val cCelular = cliente?.celular ?: clienteCelularManual
+        val normalizedManualCell = normalizeEcuadorPhone(clienteCelularManual)
+        val cCelular = cliente?.celular ?: (normalizedManualCell ?: "")
         val cId = cliente?.id ?: ""
 
-        // Create the client locally if registered inline
-        if ((cliente == null) && (clienteNombreManual.isNotBlank())) {
-            val names = clienteNombreManual.split(" ")
-            val firstName = names.getOrNull(0) ?: clienteNombreManual
-            val lastName = if (names.size > 1) names.subList(1, names.size).joinToString(" ") else ""
-            saveCliente(firstName, lastName, clienteCelularManual)
+        launchOp("Cita agendada con éxito") {
+            // Create the client inline if registered together with the appointment
+            // (only when the phone number is valid; avoids junk clients like "+593").
+            if ((cliente == null) && clienteNombreManual.isNotBlank() && !normalizedManualCell.isNullOrBlank()) {
+                val names = clienteNombreManual.split(" ")
+                val firstName = names.getOrNull(0) ?: clienteNombreManual
+                val lastName = if (names.size > 1) names.subList(1, names.size).joinToString(" ") else ""
+                repository.addCliente(Cliente(nombre = firstName, apellido = lastName, celular = normalizedManualCell))
+            }
+
+            val cita = Cita(
+                clienteId = cId,
+                clienteNombre = cNombre,
+                clienteCelular = cCelular,
+                servicio = servicio,
+                empleadoId = empleado?.id ?: "",
+                empleadoNombre = empleado?.fullName() ?: "",
+                fecha = fecha,
+                hora = hora,
+                duracion = duracion,
+            )
+
+            repository.addCita(cita)
+            // Schedule the local reminder only after the write is confirmed.
+            NotificationScheduler.scheduleNotification(getApplication(), cita, config.value)
         }
-
-        val cita = Cita(
-            clienteId = cId,
-            clienteNombre = cNombre,
-            clienteCelular = cCelular,
-            servicio = servicio,
-            empleadoId = empleado?.id ?: "",
-            empleadoNombre = empleado?.fullName() ?: "",
-            fecha = fecha,
-            hora = hora,
-            duracion = duracion,
-        )
-
-        repository.addCita(
-            cita,
-            onComplete = { scheduledId ->
-                cita.id = scheduledId
-                // Schedule the background push notification via WorkManager
-                NotificationScheduler.scheduleNotification(getApplication(), cita, config.value)
-            },
-        )
     }
 
     fun updateCita(cita: Cita) {
-        repository.updateCita(cita)
-        // Reschedule
-        NotificationScheduler.scheduleNotification(getApplication(), cita, config.value)
+        launchOp("Cita actualizada con éxito") {
+            repository.updateCita(cita)
+            NotificationScheduler.scheduleNotification(getApplication(), cita, config.value)
+        }
     }
 
     fun deleteCita(citaId: String) {
-        repository.deleteCita(citaId)
-        NotificationScheduler.cancelNotification(getApplication(), citaId)
+        launchOp("Cita eliminada") {
+            repository.deleteCita(citaId)
+            NotificationScheduler.cancelNotification(getApplication(), citaId)
+        }
     }
 
     // --- EMPLEADO ACTIONS ---
     fun saveEmpleado(nombre: String, apellido: String, comision: Double, activa: Boolean, color: String = "#FF2563EB") {
         val emp = Empleado(nombre = nombre, apellido = apellido, comision = comision, activa = activa, color = color)
-        repository.addEmpleado(emp)
+        launchOp("Empleado guardado") {
+            repository.addEmpleado(emp)
+        }
     }
 
     fun updateEmpleado(empleado: Empleado) {
-        repository.updateEmpleado(empleado)
+        launchOp("Empleado actualizado") {
+            repository.updateEmpleado(empleado)
+        }
     }
 
     fun deleteEmpleado(empleadoId: String) {
-        repository.deleteEmpleado(empleadoId)
+        launchOp("Empleado eliminado") {
+            repository.deleteEmpleado(empleadoId)
+        }
     }
 
     // --- SERVICIO ACTIONS ---
     fun saveServicio(nombre: String, precio: Double, descripcion: String, esExtra: Boolean = false) {
         val serv = Servicio(nombre = nombre, precio = precio, descripcion = descripcion, esExtra = esExtra)
-        repository.addServicio(serv)
+        launchOp("Servicio guardado") {
+            repository.addServicio(serv)
+        }
     }
 
     fun updateServicio(servicio: Servicio) {
-        repository.updateServicio(servicio)
+        launchOp("Servicio actualizado") {
+            repository.updateServicio(servicio)
+        }
     }
 
     fun deleteServicio(servicioId: String) {
-        repository.deleteServicio(servicioId)
+        launchOp("Servicio eliminado") {
+            repository.deleteServicio(servicioId)
+        }
     }
 
     // --- CONFIG ACTIONS ---
@@ -287,10 +370,10 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
             paymentMethods = paymentMethods,
             expenseCategories = expenseCategories
         )
-        repository.updateConfig(currentCfg)
+        launchOp("Configuración guardada") {
+            repository.updateConfig(currentCfg)
 
-        // Reschedule upcoming appointments notifications with the new config parameters
-        viewModelScope.launch {
+            // Reschedule upcoming appointments notifications with the new config parameters
             val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
             // Only reschedule if appointment is today or in the future
             citas.value
@@ -477,4 +560,10 @@ enum class LicenseState {
     LOADING,
     ACTIVE,
     LOCKED,
+}
+
+// Emitted by the ViewModel after a write is confirmed (Success) or fails (Error).
+sealed interface AppEvent {
+    data class Success(val message: String) : AppEvent
+    data class Error(val message: String) : AppEvent
 }

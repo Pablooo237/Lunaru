@@ -9,6 +9,7 @@ import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.tasks.await
 
 class SaaSRepository {
     private val tag = "SaaSRepository"
@@ -59,6 +60,14 @@ class SaaSRepository {
     private val _initError = MutableStateFlow<String?>(null)
     val initError: StateFlow<String?> = _initError.asStateFlow()
 
+    // Realtime sync health: non-null when a listener fails (UI shows a banner).
+    private val _syncError = MutableStateFlow<String?>(null)
+    val syncError: StateFlow<String?> = _syncError.asStateFlow()
+
+    // True once at least one snapshot per collection has arrived (distinguishes "loading" from "empty").
+    private val _isLoadingData = MutableStateFlow(true)
+    val isLoadingData: StateFlow<Boolean> = _isLoadingData.asStateFlow()
+
     init {
         initFirebaseAndState()
     }
@@ -94,6 +103,8 @@ class SaaSRepository {
                 _transacciones.value = emptyList()
                 _empleados.value = emptyList()
                 _servicios.value = emptyList()
+                _isLoadingData.value = true
+                _syncError.value = null
             }
         }
         authStateListener = listener
@@ -127,15 +138,24 @@ class SaaSRepository {
         clearFirebaseListeners()
     }
 
+    // Re-attach realtime listeners after a sync failure.
+    fun retrySync() {
+        val uid = _currentUserId.value ?: return
+        _syncError.value = null
+        setupRealtimeFirebaseListeners(uid)
+    }
+
     // --- REALTIME FIREBASE LISTENERS ---
     private fun setupRealtimeFirebaseListeners(uid: String) {
         clearFirebaseListeners()
+        _isLoadingData.value = true
 
         // 1. Negocio license status
         licenseListener = firestore?.collection("negocios")?.document(uid)
             ?.addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.e(tag, "Error listening license", error)
+                    _syncError.value = "No se pudo verificar la licencia. Revisá tu conexión."
                     return@addSnapshotListener
                 }
                 if (snapshot?.exists() == true) {
@@ -153,6 +173,7 @@ class SaaSRepository {
                     firestore?.collection("negocios")?.document(uid)?.set(defaultNegocio)
                         ?.addOnFailureListener { e ->
                             Log.e(tag, "Error creating negocio doc", e)
+                            _syncError.value = "No se pudo inicializar tu negocio. Revisá tu conexión."
                         }
                     _negocioInfo.value = defaultNegocio
                 }
@@ -163,9 +184,12 @@ class SaaSRepository {
             ?.addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.e(tag, "Error listening clientes", error)
+                    _syncError.value = "No se pudieron sincronizar los clientes."
                     return@addSnapshotListener
                 }
                 val list = snapshot?.documents?.mapNotNull { it.toObject(Cliente::class.java)?.apply { id = it.id } } ?: emptyList()
+                _syncError.value = null
+                _isLoadingData.value = false
                 _clientes.value = list
             }
 
@@ -174,9 +198,12 @@ class SaaSRepository {
             ?.addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.e(tag, "Error listening citas", error)
+                    _syncError.value = "No se pudieron sincronizar las citas."
                     return@addSnapshotListener
                 }
                 val list = snapshot?.documents?.mapNotNull { it.toObject(Cita::class.java)?.apply { id = it.id } } ?: emptyList()
+                _syncError.value = null
+                _isLoadingData.value = false
                 _citas.value = list
             }
 
@@ -185,9 +212,12 @@ class SaaSRepository {
             ?.addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.e(tag, "Error listening historial", error)
+                    _syncError.value = "No se pudo sincronizar el historial."
                     return@addSnapshotListener
                 }
                 val list = snapshot?.documents?.mapNotNull { it.toObject(Transaccion::class.java)?.apply { id = it.id } } ?: emptyList()
+                _syncError.value = null
+                _isLoadingData.value = false
                 _transacciones.value = list
             }
 
@@ -196,9 +226,12 @@ class SaaSRepository {
             ?.addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.e(tag, "Error listening personal", error)
+                    _syncError.value = "No se pudo sincronizar el personal."
                     return@addSnapshotListener
                 }
                 val list = snapshot?.documents?.mapNotNull { it.toObject(Empleado::class.java)?.apply { id = it.id } } ?: emptyList()
+                _syncError.value = null
+                _isLoadingData.value = false
                 _empleados.value = list
             }
 
@@ -207,9 +240,12 @@ class SaaSRepository {
             ?.addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.e(tag, "Error listening servicios", error)
+                    _syncError.value = "No se pudieron sincronizar los servicios."
                     return@addSnapshotListener
                 }
                 val list = snapshot?.documents?.mapNotNull { it.toObject(Servicio::class.java)?.apply { id = it.id } } ?: emptyList()
+                _syncError.value = null
+                _isLoadingData.value = false
                 _servicios.value = list
             }
 
@@ -218,10 +254,13 @@ class SaaSRepository {
             ?.addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.e(tag, "Error listening config", error)
+                    _syncError.value = "No se pudo sincronizar la configuración."
                     return@addSnapshotListener
                 }
                 if (snapshot?.exists() == true) {
                     snapshot.toObject(SaaSConfig::class.java)?.let { configObj ->
+                        _syncError.value = null
+                        _isLoadingData.value = false
                         _config.value = configObj
                     }
                 } else {
@@ -231,6 +270,8 @@ class SaaSRepository {
                         ?.addOnFailureListener { e ->
                             Log.e(tag, "Error creating default config", e)
                         }
+                    _syncError.value = null
+                    _isLoadingData.value = false
                     _config.value = defaultCfg
                 }
             }
@@ -253,115 +294,117 @@ class SaaSRepository {
         configListener = null
     }
 
-    // --- OPERATIONS (FIREBASE ONLY) ---
+    private fun negociosRef(uid: String) =
+        firestore?.collection("negocios")?.document(uid)
+            ?: throw IllegalStateException("Firestore no disponible")
 
-    fun forceRefreshLicense() {
+    // --- OPERATIONS (SUSPEND: throw on failure so the UI never reports fake success) ---
+
+    suspend fun forceRefreshLicense() {
         val uid = _currentUserId.value ?: return
-        firestore?.collection("negocios")?.document(uid)?.get()?.addOnSuccessListener { doc ->
-            if ((doc != null) && doc.exists()) {
-                _negocioInfo.value = doc.toObject(Negocio::class.java)
-            }
+        val doc = negociosRef(uid).get().await()
+        if (doc.exists()) {
+            _negocioInfo.value = doc.toObject(Negocio::class.java)
         }
     }
 
     // CLIENTES
-    fun addCliente(cliente: Cliente) {
-        val uid = _currentUserId.value ?: return
-        val docRef = firestore?.collection("negocios")?.document(uid)?.collection("clientes")?.document()
-        cliente.id = docRef?.id ?: UUID.randomUUID().toString()
-        docRef?.set(cliente)
+    suspend fun addCliente(cliente: Cliente): String {
+        val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
+        val docRef = negociosRef(uid).collection("clientes").document()
+        cliente.id = docRef.id
+        docRef.set(cliente).await()
+        return docRef.id
     }
 
-    fun updateCliente(cliente: Cliente) {
-        val uid = _currentUserId.value ?: return
-        firestore?.collection("negocios")?.document(uid)?.collection("clientes")?.document(cliente.id)?.set(cliente)
+    suspend fun updateCliente(cliente: Cliente) {
+        val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
+        negociosRef(uid).collection("clientes").document(cliente.id).set(cliente).await()
     }
 
-    fun deleteCliente(clienteId: String) {
-        val uid = _currentUserId.value ?: return
-        firestore?.collection("negocios")?.document(uid)?.collection("clientes")?.document(clienteId)?.delete()
+    suspend fun deleteCliente(clienteId: String) {
+        val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
+        negociosRef(uid).collection("clientes").document(clienteId).delete().await()
     }
 
     // CITAS
-    fun addCita(cita: Cita, onComplete: (String) -> Unit, onFailure: ((Exception) -> Unit)? = null) {
-        val uid = _currentUserId.value ?: return
+    suspend fun addCita(cita: Cita): String {
+        val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
         val uniqueId = UUID.randomUUID().toString()
         cita.id = uniqueId
         cita.timestamp = System.currentTimeMillis()
-
-        val docRef = firestore?.collection("negocios")?.document(uid)?.collection("citas")?.document(uniqueId)
-        docRef?.set(cita)?.addOnSuccessListener {
-            onComplete(uniqueId)
-        }?.addOnFailureListener { e ->
-            onFailure?.invoke(e)
-        }
+        negociosRef(uid).collection("citas").document(uniqueId).set(cita).await()
+        return uniqueId
     }
 
-    fun updateCita(cita: Cita) {
-        val uid = _currentUserId.value ?: return
-        firestore?.collection("negocios")?.document(uid)?.collection("citas")?.document(cita.id)?.set(cita)
+    suspend fun updateCita(cita: Cita) {
+        val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
+        negociosRef(uid).collection("citas").document(cita.id).set(cita).await()
     }
 
-    fun deleteCita(citaId: String) {
-        val uid = _currentUserId.value ?: return
-        firestore?.collection("negocios")?.document(uid)?.collection("citas")?.document(citaId)?.delete()
+    suspend fun deleteCita(citaId: String) {
+        val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
+        negociosRef(uid).collection("citas").document(citaId).delete().await()
     }
 
     // TRANSACCIONES
-    fun addTransaccion(transaccion: Transaccion) {
-        val uid = _currentUserId.value ?: return
+    suspend fun addTransaccion(transaccion: Transaccion): String {
+        val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
         if (transaccion.timestamp == 0L) {
             transaccion.timestamp = System.currentTimeMillis()
         }
-        val docRef = firestore?.collection("negocios")?.document(uid)?.collection("historial")?.document()
-        transaccion.id = docRef?.id ?: UUID.randomUUID().toString()
-        docRef?.set(transaccion)
+        val docRef = negociosRef(uid).collection("historial").document()
+        transaccion.id = docRef.id
+        docRef.set(transaccion).await()
+        return docRef.id
     }
 
-    fun deleteTransaccion(id: String) {
-        val uid = _currentUserId.value ?: return
-        firestore?.collection("negocios")?.document(uid)?.collection("historial")?.document(id)?.delete()
+    suspend fun deleteTransaccion(id: String) {
+        val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
+        negociosRef(uid).collection("historial").document(id).delete().await()
     }
 
     // EMPLEADOS
-    fun addEmpleado(empleado: Empleado) {
-        val uid = _currentUserId.value ?: return
-        val docRef = firestore?.collection("negocios")?.document(uid)?.collection("personal")?.document()
-        empleado.id = docRef?.id ?: UUID.randomUUID().toString()
-        docRef?.set(empleado)
+    suspend fun addEmpleado(empleado: Empleado): String {
+        val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
+        val docRef = negociosRef(uid).collection("personal").document()
+        empleado.id = docRef.id
+        docRef.set(empleado).await()
+        return docRef.id
     }
 
-    fun updateEmpleado(empleado: Empleado) {
-        val uid = _currentUserId.value ?: return
-        firestore?.collection("negocios")?.document(uid)?.collection("personal")?.document(empleado.id)?.set(empleado)
+    suspend fun updateEmpleado(empleado: Empleado) {
+        val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
+        negociosRef(uid).collection("personal").document(empleado.id).set(empleado).await()
     }
 
-    fun deleteEmpleado(empleadoId: String) {
-        val uid = _currentUserId.value ?: return
-        firestore?.collection("negocios")?.document(uid)?.collection("personal")?.document(empleadoId)?.delete()
+    suspend fun deleteEmpleado(empleadoId: String) {
+        val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
+        negociosRef(uid).collection("personal").document(empleadoId).delete().await()
     }
 
     // SERVICIOS
-    fun addServicio(servicio: Servicio) {
-        val uid = _currentUserId.value ?: return
-        val docRef = firestore?.collection("negocios")?.document(uid)?.collection("servicios")?.document()
-        servicio.id = docRef?.id ?: UUID.randomUUID().toString()
-        docRef?.set(servicio)
+    suspend fun addServicio(servicio: Servicio): String {
+        val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
+        val docRef = negociosRef(uid).collection("servicios").document()
+        servicio.id = docRef.id
+        docRef.set(servicio).await()
+        return docRef.id
     }
 
-    fun updateServicio(servicio: Servicio) {
-        val uid = _currentUserId.value ?: return
-        firestore?.collection("negocios")?.document(uid)?.collection("servicios")?.document(servicio.id)?.set(servicio)
+    suspend fun updateServicio(servicio: Servicio) {
+        val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
+        negociosRef(uid).collection("servicios").document(servicio.id).set(servicio).await()
     }
 
-    fun deleteServicio(servicioId: String) {
-        val uid = _currentUserId.value ?: return
-        firestore?.collection("negocios")?.document(uid)?.collection("servicios")?.document(servicioId)?.delete()
+    suspend fun deleteServicio(servicioId: String) {
+        val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
+        negociosRef(uid).collection("servicios").document(servicioId).delete().await()
     }
 
     // CONFIGURACION
-    fun updateConfig(configObj: SaaSConfig) {
-        val uid = _currentUserId.value ?: return
-        firestore?.collection("negocios")?.document(uid)?.collection("configuracion")?.document("notificaciones")?.set(configObj)
+    suspend fun updateConfig(configObj: SaaSConfig) {
+        val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
+        negociosRef(uid).collection("configuracion").document("notificaciones").set(configObj).await()
     }
 }

@@ -67,7 +67,17 @@ fun HistorialScreen(
     var transactionToDelete by remember { mutableStateOf<Transaccion?>(null) }
 
     val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
+
+    // Surface confirmed write results (success + error) from the ViewModel.
+    LaunchedEffect(Unit) {
+        viewModel.events.collect { event ->
+            val msg = when (event) {
+                is com.example.viewmodel.AppEvent.Success -> event.message
+                is com.example.viewmodel.AppEvent.Error -> event.message
+            }
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
 
     // Constants
     val typesList = listOf("TODOS", "INGRESOS", "EGRESOS")
@@ -504,7 +514,6 @@ fun HistorialScreen(
                     onClick = {
                         viewModel.deleteTransaction(transactionToDelete!!.id)
                         transactionToDelete = null
-                        scope.launch { snackbarHostState.showSnackbar("Transacción eliminada") }
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFEF4444))
                 ) {

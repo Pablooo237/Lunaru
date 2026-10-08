@@ -73,8 +73,18 @@ fun CitasScreen(
         mutableStateOf(SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())) 
     }
     
-    val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+
+    // Surface confirmed write results (success + error) from the ViewModel.
+    LaunchedEffect(Unit) {
+        viewModel.events.collect { event ->
+            val msg = when (event) {
+                is com.example.viewmodel.AppEvent.Success -> event.message
+                is com.example.viewmodel.AppEvent.Error -> event.message
+            }
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
 
     var showAddCitaDialog by remember { mutableStateOf(value = false) }
     var editTargetCita by remember { mutableStateOf<Cita?>(null) }
@@ -347,15 +357,15 @@ fun CitasScreen(
                         onAlreadyExists()
                     },
                     onSuccess = {
-                        scope.launch { snackbarHostState.showSnackbar("Clienta registrada con éxito") }
+                        // Success/error snackbar is emitted centrally via viewModel.events.
                         onSuccess()
                     }
                 )
             },
             onSave = { cliente, manualNombre, manualCelular, servicio, empleado, fecha, hora, duracion ->
+                // Success/error snackbar is emitted centrally via viewModel.events.
                 viewModel.saveCita(cliente, manualNombre, manualCelular, servicio, empleado, fecha, hora, duracion)
                 showAddCitaDialog = false
-                scope.launch { snackbarHostState.showSnackbar("Cita agendada con éxito") }
             }
         )
     }
@@ -381,7 +391,6 @@ fun CitasScreen(
                     duracion = duracion
                 ))
                 editTargetCita = null
-                scope.launch { snackbarHostState.showSnackbar("Cita actualizada con éxito") }
             }
         )
     }
@@ -396,7 +405,6 @@ fun CitasScreen(
                     onClick = {
                         viewModel.deleteCita(citaToDelete!!.id)
                         citaToDelete = null
-                        scope.launch { snackbarHostState.showSnackbar("Cita eliminada") }
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFEF4444))
                 ) {
@@ -845,20 +853,8 @@ private fun getEmployeeColor(employeeId: String, employees: List<Empleado>): Col
     return fallbackColors[index]
 }
 
-private fun parseTime(timeStr: String): Pair<Int, Int> {
-    return try {
-        val isPm = timeStr.contains("PM", ignoreCase = true)
-        val cleanTime = timeStr.replace("AM", "").replace("PM", "").trim()
-        val parts = cleanTime.split(":")
-        var h = parts[0].toInt()
-        val m = parts[1].toInt()
-        if (isPm && h < 12) h += 12
-        if (!isPm && h == 12) h = 0
-        h to m
-    } catch (e: Exception) {
-        10 to 0
-    }
-}
+private fun parseTime(timeStr: String): Pair<Int, Int> =
+    com.example.notification.NotificationScheduler.parseHourMinute(timeStr) ?: (10 to 0)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -880,7 +876,7 @@ fun CitaFormDialog(
     // Inline Client Fields
     var inlineName by remember { mutableStateOf("") }
     var inlineLastName by remember { mutableStateOf("") }
-    var inlineCellular by remember { mutableStateOf("+593") }
+    var inlineCellular by remember { mutableStateOf("") }
 
     var showError by remember { mutableStateOf(value = false) }
     var duplicateError by remember { mutableStateOf(false) }
@@ -908,21 +904,10 @@ fun CitaFormDialog(
 
     var appointmentDateInput by remember { mutableStateOf(initialCita?.fecha ?: SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())) }
 
-    // Circular clock 12H hour picker simulation
-    var initialHour by remember { mutableIntStateOf(10) }
-    var initialMinute by remember { mutableIntStateOf(0) }
-
-    // Parse existing time if in editing mode
-    LaunchedEffect(initialCita) {
-        if (initialCita != null) {
-            try {
-                val (h, m) = parseTime(initialCita.hora)
-                initialHour = h
-                initialMinute = m
-            } catch (e: Exception) {
-                // fallbacks
-            }
-        }
+    // Parse existing time once so the TimePicker opens at the appointment's real hour
+    // (previously parsed too late, after rememberTimePickerState captured the default 10:00).
+    val (initialHour, initialMinute) = remember(initialCita) {
+        if (initialCita != null) parseTime(initialCita.hora) else (10 to 0)
     }
 
     // Client Autocomplete filtered list
@@ -985,8 +970,7 @@ fun CitaFormDialog(
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         Button(onClick = {
-                            initialHour = timePickerState.hour
-                            initialMinute = timePickerState.minute
+                            // The picked time lives in timePickerState; just close the dialog.
                             showTimePickerDialog = false
                         }) {
                             Text("Aceptar")
@@ -1208,7 +1192,7 @@ fun CitaFormDialog(
                                                         duplicateError = false
                                                         inlineName = ""
                                                         inlineLastName = ""
-                                                        inlineCellular = "+593"
+                                                        inlineCellular = ""
                                                         searchClientQuery = ""
                                                         selectedClient = null
                                                         selectedClientTab = 0

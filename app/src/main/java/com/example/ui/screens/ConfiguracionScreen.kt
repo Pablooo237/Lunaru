@@ -59,9 +59,41 @@ fun ConfiguracionScreen(
     val secondaryTextColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    val showSnackbar: (String) -> Unit = { message ->
-        scope.launch { snackbarHostState.showSnackbar(message) }
+    var showLogoutDialog by remember { mutableStateOf(false) }
+
+    // Surface confirmed write results (success + error) from the ViewModel.
+    LaunchedEffect(Unit) {
+        viewModel.events.collect { event ->
+            val msg = when (event) {
+                is com.example.viewmodel.AppEvent.Success -> event.message
+                is com.example.viewmodel.AppEvent.Error -> event.message
+            }
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    if (showLogoutDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogoutDialog = false },
+            title = { Text("Cerrar Sesión") },
+            text = { Text("¿Estás segura de que deseas cerrar sesión?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showLogoutDialog = false
+                        viewModel.logout()
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFEF4444))
+                ) {
+                    Text("Cerrar Sesión")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutDialog = false }) {
+                    Text("Cancelar")
+                }
+            }
+        )
     }
 
     Scaffold(
@@ -94,6 +126,19 @@ fun ConfiguracionScreen(
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             color = mainTextColor
+                        )
+                    }
+                    TextButton(onClick = { showLogoutDialog = true }) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                            contentDescription = "Cerrar sesión",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Salir",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -131,12 +176,12 @@ fun ConfiguracionScreen(
                     .padding(16.dp)
             ) {
                 when (selectedSettingTab) {
-                    0 -> PersonalTabContent(viewModel, showSnackbar)
-                    1 -> ClientesTabContent(viewModel, showSnackbar)
-                    2 -> ServiciosTabContent(viewModel, showSnackbar)
-                    3 -> PagosTabContent(viewModel, showSnackbar)
-                    4 -> GastosTabContent(viewModel, showSnackbar)
-                    5 -> NotificacionesTabContent(viewModel, showSnackbar)
+                    0 -> PersonalTabContent(viewModel)
+                    1 -> ClientesTabContent(viewModel)
+                    2 -> ServiciosTabContent(viewModel)
+                    3 -> PagosTabContent(viewModel)
+                    4 -> GastosTabContent(viewModel)
+                    5 -> NotificacionesTabContent(viewModel)
                 }
             }
         }
@@ -146,7 +191,7 @@ fun ConfiguracionScreen(
 // --- SUB-TAB: PERSONAL (EMPLOYEES) ---
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PersonalTabContent(viewModel: SaaSViewModel, showSnackbar: (String) -> Unit) {
+fun PersonalTabContent(viewModel: SaaSViewModel) {
     val employees by viewModel.empleados.collectAsState()
 
     var showAddEmployeeDialog by remember { mutableStateOf(value = false) }
@@ -408,10 +453,8 @@ fun PersonalTabContent(viewModel: SaaSViewModel, showSnackbar: (String) -> Unit)
                                 if (empName.isNotBlank() && empLastName.isNotBlank()) {
                                     if (isEditing) {
                                         viewModel.updateEmpleado(editTargetEmployee!!.copy(nombre = empName, apellido = empLastName, comision = commVal, activa = empActive, color = empColor))
-                                        showSnackbar("Empleado actualizado")
                                     } else {
                                         viewModel.saveEmpleado(empName, empLastName, commVal, empActive, empColor)
-                                        showSnackbar("Empleado guardado")
                                     }
                                     showAddEmployeeDialog = false
                                     editTargetEmployee = null
@@ -437,7 +480,6 @@ fun PersonalTabContent(viewModel: SaaSViewModel, showSnackbar: (String) -> Unit)
                     onClick = {
                         viewModel.deleteEmpleado(employeeToDelete!!.id)
                         employeeToDelete = null
-                        showSnackbar("Empleado eliminado")
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFEF4444))
                 ) { Text("Eliminar") }
@@ -452,7 +494,7 @@ fun PersonalTabContent(viewModel: SaaSViewModel, showSnackbar: (String) -> Unit)
 // --- SUB-TAB: CLIENTES (CUSTOMERS LIST) ---
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ClientesTabContent(viewModel: SaaSViewModel, showSnackbar: (String) -> Unit) {
+fun ClientesTabContent(viewModel: SaaSViewModel) {
     val clients by viewModel.clientes.collectAsState()
 
     var showAddClientDialog by remember { mutableStateOf(false) }
@@ -460,7 +502,7 @@ fun ClientesTabContent(viewModel: SaaSViewModel, showSnackbar: (String) -> Unit)
     var clientToDelete by remember { mutableStateOf<Cliente?>(null) }
     var cliName by remember { mutableStateOf("") }
     var cliLastName by remember { mutableStateOf("") }
-    var cliCell by remember { mutableStateOf("+593") }
+    var cliCell by remember { mutableStateOf("") }
 
     var duplicateError by remember { mutableStateOf(false) }
 
@@ -484,7 +526,7 @@ fun ClientesTabContent(viewModel: SaaSViewModel, showSnackbar: (String) -> Unit)
                 onClick = {
                     cliName = ""
                     cliLastName = ""
-                    cliCell = "+593"
+                    cliCell = ""
                     editTargetClient = null
                     duplicateError = false
                     showAddClientDialog = true
@@ -655,7 +697,6 @@ fun ClientesTabContent(viewModel: SaaSViewModel, showSnackbar: (String) -> Unit)
                                     duplicateError = false
                                     if (isEditing) {
                                         viewModel.updateCliente(editTargetClient!!.copy(nombre = cliName, apellido = cliLastName, celular = cliCell))
-                                        showSnackbar("Cliente actualizado")
                                         showAddClientDialog = false
                                         editTargetClient = null
                                     } else {
@@ -668,7 +709,6 @@ fun ClientesTabContent(viewModel: SaaSViewModel, showSnackbar: (String) -> Unit)
                                             },
                                             onSuccess = {
                                                 duplicateError = false
-                                                showSnackbar("Cliente guardado")
                                                 showAddClientDialog = false
                                                 editTargetClient = null
                                             }
@@ -696,7 +736,6 @@ fun ClientesTabContent(viewModel: SaaSViewModel, showSnackbar: (String) -> Unit)
                     onClick = {
                         viewModel.deleteCliente(clientToDelete!!.id)
                         clientToDelete = null
-                        showSnackbar("Cliente eliminado")
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFEF4444))
                 ) { Text("Eliminar") }
@@ -711,7 +750,7 @@ fun ClientesTabContent(viewModel: SaaSViewModel, showSnackbar: (String) -> Unit)
 // --- SUB-TAB: SERVICIOS (SERVICES MANAGEMENT) ---
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ServiciosTabContent(viewModel: SaaSViewModel, showSnackbar: (String) -> Unit) {
+fun ServiciosTabContent(viewModel: SaaSViewModel) {
     val servicios by viewModel.servicios.collectAsState(initial = emptyList())
     var showAddDialog by remember { mutableStateOf(false) }
     var editTarget by remember { mutableStateOf<Servicio?>(null) }
@@ -913,10 +952,8 @@ fun ServiciosTabContent(viewModel: SaaSViewModel, showSnackbar: (String) -> Unit
                                 if (name.isNotBlank()) {
                                     if (editTarget != null) {
                                         viewModel.updateServicio(editTarget!!.copy(nombre = name, precio = pVal, descripcion = desc, esExtra = isExtra))
-                                        showSnackbar("Servicio actualizado")
                                     } else {
                                         viewModel.saveServicio(name, pVal, desc, isExtra)
-                                        showSnackbar("Servicio guardado")
                                     }
                                     showAddDialog = false
                                 }
@@ -941,7 +978,6 @@ fun ServiciosTabContent(viewModel: SaaSViewModel, showSnackbar: (String) -> Unit
                     onClick = {
                         viewModel.deleteServicio(serviceToDelete!!.id)
                         serviceToDelete = null
-                        showSnackbar("Servicio eliminado")
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFEF4444))
                 ) { Text("Eliminar") }
@@ -955,7 +991,7 @@ fun ServiciosTabContent(viewModel: SaaSViewModel, showSnackbar: (String) -> Unit
 
 // --- SUB-TAB: PAGOS (MANAGE PAYMENT METHODS) ---
 @Composable
-fun PagosTabContent(viewModel: SaaSViewModel, showSnackbar: (String) -> Unit) {
+fun PagosTabContent(viewModel: SaaSViewModel) {
     val localConfig by viewModel.config.collectAsState()
     val paymentMethods = localConfig.paymentMethods
 
@@ -1065,7 +1101,6 @@ fun PagosTabContent(viewModel: SaaSViewModel, showSnackbar: (String) -> Unit) {
                                         localConfig.expenseCategories
                                     )
                                     showAddDialog = false
-                                    showSnackbar("Método de pago guardado")
                                 }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
@@ -1089,7 +1124,6 @@ fun PagosTabContent(viewModel: SaaSViewModel, showSnackbar: (String) -> Unit) {
                         val newList = paymentMethods.filter { it != methodToDelete }
                         viewModel.saveConfig(localConfig.corteHour, localConfig.nightNotifyHour, localConfig.hoursAhead, localConfig.whatsappTemplate, newList, localConfig.expenseCategories)
                         methodToDelete = null
-                        showSnackbar("Método de pago eliminado")
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFEF4444))
                 ) { Text("Eliminar") }
@@ -1103,7 +1137,7 @@ fun PagosTabContent(viewModel: SaaSViewModel, showSnackbar: (String) -> Unit) {
 
 // --- SUB-TAB: GASTOS (MANAGE EXPENSE CATEGORIES) ---
 @Composable
-fun GastosTabContent(viewModel: SaaSViewModel, showSnackbar: (String) -> Unit) {
+fun GastosTabContent(viewModel: SaaSViewModel) {
     val localConfig by viewModel.config.collectAsState()
     val categories = localConfig.expenseCategories
 
@@ -1223,7 +1257,6 @@ fun GastosTabContent(viewModel: SaaSViewModel, showSnackbar: (String) -> Unit) {
                                         newList
                                     )
                                     showAddDialog = false
-                                    showSnackbar("Categoría guardada")
                                 }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
@@ -1249,7 +1282,6 @@ fun GastosTabContent(viewModel: SaaSViewModel, showSnackbar: (String) -> Unit) {
                             viewModel.saveConfig(localConfig.corteHour, localConfig.nightNotifyHour, localConfig.hoursAhead, localConfig.whatsappTemplate, localConfig.paymentMethods, newList)
                         }
                         categoryToDelete = null
-                        showSnackbar("Categoría eliminada")
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFEF4444))
                 ) { Text("Eliminar") }
@@ -1263,7 +1295,7 @@ fun GastosTabContent(viewModel: SaaSViewModel, showSnackbar: (String) -> Unit) {
 
 // --- SUB-TAB: NOTIFICACIONES (SETTINGS EDITOR) ---
 @Composable
-fun NotificacionesTabContent(viewModel: SaaSViewModel, showSnackbar: (String) -> Unit) {
+fun NotificacionesTabContent(viewModel: SaaSViewModel) {
     val localConfig by viewModel.config.collectAsState()
 
     var corteHour by remember { mutableStateOf(localConfig.corteHour.toString()) }
@@ -1284,16 +1316,8 @@ fun NotificacionesTabContent(viewModel: SaaSViewModel, showSnackbar: (String) ->
     val borderColor = MaterialTheme.colorScheme.outlineVariant
 
     val context = androidx.compose.ui.platform.LocalContext.current
-    val hasNotificationPermission = remember {
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-            androidx.core.content.ContextCompat.checkSelfPermission(
-                context,
-                android.Manifest.permission.POST_NOTIFICATIONS
-            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        } else {
-            true
-        }
-    }
+    // Lifecycle-aware: re-checks when the app resumes (e.g. after granting in settings).
+    val hasNotificationPermission = com.example.ui.components.rememberHasNotificationPermission()
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedTextColor = mainTextColor,
@@ -1421,7 +1445,6 @@ fun NotificacionesTabContent(viewModel: SaaSViewModel, showSnackbar: (String) ->
                     val night = nightNotifyHour.toIntOrNull() ?: 19
                     val ahead = hoursAhead.toIntOrNull() ?: 2
                     viewModel.saveConfig(corte, night, ahead, whatsappTemplateText, localConfig.paymentMethods, localConfig.expenseCategories)
-                    showSnackbar("Configuración guardada")
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                 shape = RoundedCornerShape(12.dp),

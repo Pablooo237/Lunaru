@@ -78,7 +78,17 @@ fun DashboardScreen(
     var selectedFormTab by remember { mutableIntStateOf(0) } // 0: Income, 1: Expense
 
     val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
+
+    // Surface confirmed write results (success + error) from the ViewModel.
+    LaunchedEffect(Unit) {
+        viewModel.events.collect { event ->
+            val msg = when (event) {
+                is com.example.viewmodel.AppEvent.Success -> event.message
+                is com.example.viewmodel.AppEvent.Error -> event.message
+            }
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
 
     val formatCurrency = remember {
         NumberFormat.getCurrencyInstance(Locale.US).apply {
@@ -871,8 +881,8 @@ fun DashboardScreen(
                             viewModel = viewModel,
                             formatCurrency = formatCurrency,
                         ) {
+                            // Success/error snackbar is emitted centrally via viewModel.events.
                             if (showFormDialog) showFormDialog = false
-                            scope.launch { snackbarHostState.showSnackbar("Ingreso registrado con éxito") }
                         }
                     } else {
                         // --- EXPENSE FORM ---
@@ -880,8 +890,8 @@ fun DashboardScreen(
                             viewModel = viewModel,
                             formatCurrency = formatCurrency,
                         ) {
+                            // Success/error snackbar is emitted centrally via viewModel.events.
                             if (showFormDialog) showFormDialog = false
-                            scope.launch { snackbarHostState.showSnackbar("Egreso registrado con éxito") }
                         }
                     }
                 }
