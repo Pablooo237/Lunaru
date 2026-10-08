@@ -9,7 +9,7 @@ plugins {
 }
 
 android {
-  namespace = "com.example"
+  namespace = "com.lunaru.controlfinanciero"
   compileSdk = 35
 
   defaultConfig {

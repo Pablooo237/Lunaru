@@ -12,5 +12,5 @@
 -renamesourcefileattribute SourceFile
 
 # Firestore deserializes app models via reflection: keep all data classes.
--keep class com.example.data.** { *; }
--keepclassmembers class com.example.data.** { *; }
+-keep class com.lunaru.controlfinanciero.data.** { *; }
+-keepclassmembers class com.lunaru.controlfinanciero.data.** { *; }
