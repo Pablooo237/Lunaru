@@ -14,7 +14,7 @@ import java.util.*
 
 class SaaSViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val repository = SaaSRepository(application)
+    private val repository = SaaSRepository()
     private val themePrefs = application.getSharedPreferences("app_theme_prefs", Context.MODE_PRIVATE)
 
     // Expose flows from Repository
@@ -26,7 +26,7 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
     val empleados = repository.empleados
     val servicios = repository.servicios
     val config = repository.config
-    val isFirebaseActive = repository.isFirebaseActive
+    val initError = repository.initError
 
     // Theme state ("LIGHT", "DARK", "SYSTEM")
     private val _themeMode = MutableStateFlow(themePrefs.getString("theme_mode", "SYSTEM") ?: "SYSTEM")
@@ -67,9 +67,9 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
         monthStr
     }
 
-    // Licensing Lock Screen State
-    private val _isLocked = MutableStateFlow(value = false)
-    val isLocked: StateFlow<Boolean> = _isLocked.asStateFlow()
+    // Licensing state (fail-closed: LOADING until the license document is confirmed)
+    private val _licenseState = MutableStateFlow(value = LicenseState.LOADING)
+    val licenseState: StateFlow<LicenseState> = _licenseState.asStateFlow()
 
     // Deep Link / Notification Navigation
     private val _navigateToTab = MutableStateFlow<Int?>(null)
@@ -80,18 +80,23 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     init {
-        // Collect license info in real-time to lock/unlock
+        // Collect license info in real-time. Fail-closed: stay LOADING until confirmed.
         viewModelScope.launch {
             negocioInfo.collect { negocio ->
                 if (negocio != null) {
                     val isSuspended = negocio.estadoLicencia == "SUSPENDIDO"
                     val isExpired = (negocio.fechaVencimiento.time > 0) && (System.currentTimeMillis() > negocio.fechaVencimiento.time)
-                    _isLocked.value = isSuspended || isExpired
+                    _licenseState.value = if (isSuspended || isExpired) LicenseState.LOCKED else LicenseState.ACTIVE
                 } else {
-                    _isLocked.value = false
+                    _licenseState.value = LicenseState.LOADING
                 }
             }
         }
+    }
+
+    override fun onCleared() {
+        repository.close()
+        super.onCleared()
     }
 
     // --- THEME MANAGEMENT ---
@@ -223,11 +228,14 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
             duracion = duracion,
         )
 
-        repository.addCita(cita) { scheduledId ->
-            cita.id = scheduledId
-            // Schedule the background push notification via WorkManager
-            NotificationScheduler.scheduleNotification(getApplication(), cita, config.value)
-        }
+        repository.addCita(
+            cita,
+            onComplete = { scheduledId ->
+                cita.id = scheduledId
+                // Schedule the background push notification via WorkManager
+                NotificationScheduler.scheduleNotification(getApplication(), cita, config.value)
+            },
+        )
     }
 
     fun updateCita(cita: Cita) {
@@ -464,3 +472,9 @@ data class EmployeeCommissionInfo(
     val comisionPagada: Double,
     val pendientePago: Double
 )
+
+enum class LicenseState {
+    LOADING,
+    ACTIVE,
+    LOCKED,
+}

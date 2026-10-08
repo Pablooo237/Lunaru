@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.viewmodel.SaaSViewModel
 import java.text.SimpleDateFormat
 import java.util.*
@@ -154,7 +155,7 @@ fun LockScreen(viewModel: SaaSViewModel) {
             Button(
                 onClick = {
                     val intent = Intent(Intent.ACTION_VIEW).apply {
-                        data = "https://wa.me/593960693442?text=Hola!%20Mi%20suscripción%20SaaS%20de%20Control%20Financiero%20ha%20caducado.%20Por%20favor,%20ayúdeme%20a%20renovarla.".toUri()
+                        data = "https://wa.me/${BuildConfig.ADM_PHONE}?text=Hola!%20Mi%20suscripción%20SaaS%20de%20Control%20Financiero%20ha%20caducado.%20Por%20favor,%20ayúdeme%20a%20renovarla.".toUri()
                     }
                     context.startActivity(intent)
                 },

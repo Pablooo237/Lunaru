@@ -51,7 +51,6 @@ fun DashboardScreen(
     val availableMonths by viewModel.availableMonths.collectAsState()
 
     val currentTheme by viewModel.themeMode.collectAsState()
-    val isFirebaseActive by viewModel.isFirebaseActive.collectAsState()
     val negocio by viewModel.negocioInfo.collectAsState(initial = null)
     val transList by viewModel.transacciones.collectAsState(initial = emptyList())
     val upcomingAppointmentsRaw by viewModel.citas.collectAsState(initial = emptyList())
@@ -265,7 +264,7 @@ fun DashboardScreen(
                                     letterSpacing = 0.5.sp,
                                 )
                                 Text(
-                                    text = if (isFirebaseActive) "Suscripción Activa" else "Modo de Vista Previa Local",
+                                    text = "Suscripción Activa",
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = mainTextColor,

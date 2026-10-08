@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -10,16 +9,17 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.viewmodel.LicenseState
 import com.example.viewmodel.SaaSViewModel
 
 @Composable
 fun MainContainer(viewModel: SaaSViewModel) {
     val currentUserId by viewModel.currentUserId.collectAsState()
-    val isLocked by viewModel.isLocked.collectAsState()
+    val licenseState by viewModel.licenseState.collectAsState()
 
     // Authentication Gate
     if (currentUserId == null) {
@@ -30,12 +30,29 @@ fun MainContainer(viewModel: SaaSViewModel) {
             }
         )
     } else {
-        // Anti-Falta de Pago Licensing Gate
-        if (isLocked) {
-            LockScreen(viewModel = viewModel)
-        } else {
-            // Main SaaS Navigation Shell
-            SaaSAppShell(viewModel = viewModel)
+        // Licensing Gate (fail-closed: unknown license state never unlocks the app)
+        when (licenseState) {
+            LicenseState.LOADING -> LicenseLoadingScreen()
+            LicenseState.LOCKED -> LockScreen(viewModel = viewModel)
+            LicenseState.ACTIVE -> SaaSAppShell(viewModel = viewModel)
+        }
+    }
+}
+
+@Composable
+private fun LicenseLoadingScreen() {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            CircularProgressIndicator(modifier = Modifier.testTag("license_loading"))
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = "Verificando licencia…",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
