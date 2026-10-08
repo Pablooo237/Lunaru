@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.data.*
+import com.example.ui.components.appTextFieldColors
 import com.example.viewmodel.SaaSViewModel
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
@@ -348,12 +349,7 @@ fun PersonalTabContent(viewModel: SaaSViewModel) {
                         value = empName,
                         onValueChange = { empName = it },
                         label = { Text("Nombre") },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline
-                        ),
+                        colors = appTextFieldColors(),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -362,12 +358,7 @@ fun PersonalTabContent(viewModel: SaaSViewModel) {
                         value = empLastName,
                         onValueChange = { empLastName = it },
                         label = { Text("Apellido") },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline
-                        ),
+                        colors = appTextFieldColors(),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -377,12 +368,7 @@ fun PersonalTabContent(viewModel: SaaSViewModel) {
                         onValueChange = { empCommission = it },
                         label = { Text("Porcentaje Comisión (%)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline
-                        ),
+                        colors = appTextFieldColors(),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -619,12 +605,7 @@ fun ClientesTabContent(viewModel: SaaSViewModel) {
                         onValueChange = { cliName = it },
                         label = { Text("Nombre") },
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline
-                        ),
+                        colors = appTextFieldColors(),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -634,12 +615,7 @@ fun ClientesTabContent(viewModel: SaaSViewModel) {
                         onValueChange = { cliLastName = it },
                         label = { Text("Apellido") },
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline
-                        ),
+                        colors = appTextFieldColors(),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -649,12 +625,7 @@ fun ClientesTabContent(viewModel: SaaSViewModel) {
                         onValueChange = { cliCell = it },
                         label = { Text("Número Celular") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline
-                        ),
+                        colors = appTextFieldColors(),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -886,12 +857,7 @@ fun ServiciosTabContent(viewModel: SaaSViewModel) {
                         onValueChange = { name = it },
                         label = { Text("Nombre del Servicio") },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline
-                        ),
+                        colors = appTextFieldColors(),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -901,12 +867,7 @@ fun ServiciosTabContent(viewModel: SaaSViewModel) {
                         onValueChange = { price = it },
                         label = { Text("Precio/Costo ($)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline
-                        ),
+                        colors = appTextFieldColors(),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -930,12 +891,7 @@ fun ServiciosTabContent(viewModel: SaaSViewModel) {
                         value = desc,
                         onValueChange = { desc = it },
                         label = { Text("Descripción") },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline
-                        ),
+                        colors = appTextFieldColors(),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -1075,12 +1031,7 @@ fun PagosTabContent(viewModel: SaaSViewModel) {
                         value = newMethod,
                         onValueChange = { newMethod = it },
                         label = { Text("Nombre del Método") },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = mainTextColor,
-                            unfocusedTextColor = mainTextColor,
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline
-                        ),
+                        colors = appTextFieldColors(),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -1231,12 +1182,7 @@ fun GastosTabContent(viewModel: SaaSViewModel) {
                         value = newCategory,
                         onValueChange = { newCategory = it },
                         label = { Text("Nombre de la Categoría") },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = mainTextColor,
-                            unfocusedTextColor = mainTextColor,
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline
-                        ),
+                        colors = appTextFieldColors(),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     )

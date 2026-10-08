@@ -41,6 +41,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.data.*
+import com.example.ui.components.ConfirmDeleteDialog
+import com.example.ui.components.DatePickerDialogCustom
+import com.example.ui.components.MonthCalendarGrid
+import com.example.ui.components.appTextFieldColors
 import com.example.viewmodel.SaaSViewModel
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
@@ -397,26 +401,13 @@ fun CitasScreen(
     }
 
     if (citaToDelete != null) {
-        AlertDialog(
-            onDismissRequest = { citaToDelete = null },
-            title = { Text("Confirmar Eliminación") },
-            text = { Text("¿Estás segura de que deseas eliminar la cita de ${citaToDelete?.clienteNombre}?") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.deleteCita(citaToDelete!!.id)
-                        citaToDelete = null
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFEF4444))
-                ) {
-                    Text("Eliminar")
-                }
+        ConfirmDeleteDialog(
+            message = "¿Estás segura de que deseas eliminar la cita de ${citaToDelete?.clienteNombre}?",
+            onConfirm = {
+                viewModel.deleteCita(citaToDelete!!.id)
+                citaToDelete = null
             },
-            dismissButton = {
-                TextButton(onClick = { citaToDelete = null }) {
-                    Text("Cancelar")
-                }
-            }
+            onDismiss = { citaToDelete = null }
         )
     }
 }
@@ -1069,12 +1060,7 @@ fun CitaFormDialog(
                                                 }
                                             }
                                         },
-                                        colors = OutlinedTextFieldDefaults.colors(
-                                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                            unfocusedBorderColor = MaterialTheme.colorScheme.outline
-                                        ),
+                                        colors = appTextFieldColors(),
                                         keyboardOptions = KeyboardOptions(
                                             capitalization = KeyboardCapitalization.Sentences,
                                             imeAction = ImeAction.Done
@@ -1124,10 +1110,7 @@ fun CitaFormDialog(
                                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.fillMaxWidth(),
-                                        colors = OutlinedTextFieldDefaults.colors(
-                                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                            unfocusedBorderColor = MaterialTheme.colorScheme.outline
-                                        )
+                                        colors = appTextFieldColors(),
                                     )
                                     OutlinedTextField(
                                         value = inlineLastName,
@@ -1136,10 +1119,7 @@ fun CitaFormDialog(
                                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.fillMaxWidth(),
-                                        colors = OutlinedTextFieldDefaults.colors(
-                                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                            unfocusedBorderColor = MaterialTheme.colorScheme.outline
-                                        )
+                                        colors = appTextFieldColors(),
                                     )
                                     OutlinedTextField(
                                         value = inlineCellular,
@@ -1149,10 +1129,7 @@ fun CitaFormDialog(
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.fillMaxWidth(),
-                                        colors = OutlinedTextFieldDefaults.colors(
-                                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                            unfocusedBorderColor = MaterialTheme.colorScheme.outline
-                                        )
+                                        colors = appTextFieldColors(),
                                     )
                                     
                                     if (duplicateError) {
@@ -1236,12 +1213,7 @@ fun CitaFormDialog(
                                 label = { Text("Servicio(s) *") },
                                 isError = showError && selectedServices.isEmpty(),
                                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = serviceExpanded) },
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                    unfocusedBorderColor = MaterialTheme.colorScheme.outline
-                                ),
+                                colors = appTextFieldColors(),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .menuAnchor(MenuAnchorType.PrimaryNotEditable),
@@ -1312,12 +1284,7 @@ fun CitaFormDialog(
                                 onValueChange = {},
                                 label = { Text("Duración Estimada") },
                                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = durationExpanded) },
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                    unfocusedBorderColor = MaterialTheme.colorScheme.outline
-                                ),
+                                colors = appTextFieldColors(),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .menuAnchor(MenuAnchorType.PrimaryNotEditable),
@@ -1358,12 +1325,7 @@ fun CitaFormDialog(
                                     }
                                 },
                                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = employeeExpanded) },
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                    unfocusedBorderColor = MaterialTheme.colorScheme.outline
-                                ),
+                                colors = appTextFieldColors(),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .menuAnchor(MenuAnchorType.PrimaryNotEditable),
@@ -1535,211 +1497,6 @@ fun CitaFormDialog(
                                 Text(if (initialCita == null) "Agendar" else "Guardar", maxLines = 1)
                             }
                         }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun MonthCalendarGrid(
-    selectedDateStr: String,
-    onDateSelected: (String) -> Unit,
-    hasAppointmentsForDate: (String) -> Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val textMain = MaterialTheme.colorScheme.onSurface
-    val textSecondary = MaterialTheme.colorScheme.onSurfaceVariant
-
-    var currentCalendar by remember { mutableStateOf(Calendar.getInstance()) }
-    val sdfMonthName = remember { SimpleDateFormat("MMMM yyyy", Locale("es", "ES")) }
-    val sdfDate = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()) }
-
-    val daysOfWeek = listOf("Do", "Lu", "Ma", "Mi", "Ju", "Vi", "Sa")
-
-    // Generate days of month
-    val daysInMonth = remember(currentCalendar.timeInMillis) {
-        val list = mutableListOf<Date?>()
-        val tempCal = currentCalendar.clone() as Calendar
-        tempCal[Calendar.DAY_OF_MONTH] = 1
-        val firstDayOfWeek = tempCal[Calendar.DAY_OF_WEEK] // 1 = Sunday, 2 = Monday...
-        
-        // Add empty slots before start of month
-        repeat(firstDayOfWeek - 1) {
-            list.add(null)
-        }
-
-        val totalDays = tempCal.getActualMaximum(Calendar.DAY_OF_MONTH)
-        for (day in 1..totalDays) {
-            tempCal[Calendar.DAY_OF_MONTH] = day
-            list.add(tempCal.time)
-        }
-        list
-    }
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-    ) {
-        // Calendar Header: Month Name + Navigation Arrows
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = sdfMonthName.format(currentCalendar.time).replaceFirstChar { it.uppercase() },
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                color = textMain
-            )
-
-            Row {
-                IconButton(onClick = {
-                    val newCal = currentCalendar.clone() as Calendar
-                    newCal.add(Calendar.MONTH, -1)
-                    currentCalendar = newCal
-                }) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Mes Anterior", tint = textSecondary)
-                }
-                IconButton(onClick = {
-                    val newCal = currentCalendar.clone() as Calendar
-                    newCal.add(Calendar.MONTH, 1)
-                    currentCalendar = newCal
-                }) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Siguiente Mes", tint = textSecondary)
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        // Weekdays row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            daysOfWeek.forEach { day ->
-                Text(
-                    text = day,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = textSecondary,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        // Month Days grid (6 rows max)
-        val rows = daysInMonth.chunked(7)
-        rows.forEach { week ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                week.forEach { date ->
-                    if (date != null) {
-                        val dateStr = sdfDate.format(date)
-                        val isSelected = dateStr == selectedDateStr
-                        val hasAppointments = hasAppointmentsForDate(dateStr)
-
-                        val dayCal = Calendar.getInstance().apply { time = date }
-                        val dayNumStr = dayCal[Calendar.DAY_OF_MONTH].toString()
-
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .aspectRatio(1f)
-                                .padding(2.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent
-                                )
-                                .clickable { onDateSelected(dateStr) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = dayNumStr,
-                                    fontSize = 13.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else textMain
-                                )
-                                if (hasAppointments) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(4.dp)
-                                            .background(if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary, CircleShape)
-                                            .padding(top = 1.dp)
-                                    )
-                                }
-                            }
-                        }
-                    } else {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-                }
-                // Fill up missing columns if row is short
-                if (week.size < 7) {
-                    for (i in week.size until 7) {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun DatePickerDialogCustom(
-    initialDateStr: String,
-    onDateSelected: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = if (isDark) Color(0xFF1E293B) else Color.White),
-            modifier = Modifier
-                .widthIn(max = 450.dp)
-                .fillMaxWidth()
-                .padding(16.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = "Seleccionar Fecha",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isDark) Color.White else Color(0xFF1E293B),
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
-
-                MonthCalendarGrid(
-                    selectedDateStr = initialDateStr,
-                    onDateSelected = onDateSelected,
-                    hasAppointmentsForDate = { false },
-                    modifier = Modifier.widthIn(max = 400.dp)
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(onClick = onDismiss) {
-                        Text("Cerrar", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                     }
                 }
             }

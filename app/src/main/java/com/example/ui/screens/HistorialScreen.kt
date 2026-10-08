@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.data.Transaccion
+import com.example.ui.components.ConfirmDeleteDialog
+import com.example.ui.components.DatePickerDialogCustom
 import com.example.viewmodel.SaaSViewModel
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
@@ -501,26 +503,13 @@ fun HistorialScreen(
     }
 
     if (transactionToDelete != null) {
-        AlertDialog(
-            onDismissRequest = { transactionToDelete = null },
-            title = { Text("Confirmar Eliminación") },
-            text = { Text("¿Estás segura de que deseas eliminar esta transacción de ${formatCurrency.format(transactionToDelete!!.monto + transactionToDelete!!.extra)}?") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.deleteTransaction(transactionToDelete!!.id)
-                        transactionToDelete = null
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFEF4444))
-                ) {
-                    Text("Eliminar")
-                }
+        ConfirmDeleteDialog(
+            message = "¿Estás segura de que deseas eliminar esta transacción de ${formatCurrency.format(transactionToDelete!!.monto + transactionToDelete!!.extra)}?",
+            onConfirm = {
+                viewModel.deleteTransaction(transactionToDelete!!.id)
+                transactionToDelete = null
             },
-            dismissButton = {
-                TextButton(onClick = { transactionToDelete = null }) {
-                    Text("Cancelar")
-                }
-            }
+            onDismiss = { transactionToDelete = null }
         )
     }
 }
