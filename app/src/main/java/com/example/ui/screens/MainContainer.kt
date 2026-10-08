@@ -1,0 +1,163 @@
+package com.example.ui.screens
+
+import androidx.compose.animation.*
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.example.viewmodel.SaaSViewModel
+
+@Composable
+fun MainContainer(viewModel: SaaSViewModel) {
+    val currentUserId by viewModel.currentUserId.collectAsState()
+    val isLocked by viewModel.isLocked.collectAsState()
+
+    // Authentication Gate
+    if (currentUserId == null) {
+        LoginScreen(
+            viewModel = viewModel,
+            onLoginSuccess = {
+                // Successfully authenticated callback
+            }
+        )
+    } else {
+        // Anti-Falta de Pago Licensing Gate
+        if (isLocked) {
+            LockScreen(viewModel = viewModel)
+        } else {
+            // Main SaaS Navigation Shell
+            SaaSAppShell(viewModel = viewModel)
+        }
+    }
+}
+
+@Composable
+fun SaaSAppShell(viewModel: SaaSViewModel) {
+    var selectedTab by remember { mutableIntStateOf(0) }
+    val navigationHistory = remember { mutableStateListOf(0) }
+    val navigateToTab by viewModel.navigateToTab.collectAsState()
+
+    LaunchedEffect(navigateToTab) {
+        navigateToTab?.let { tab ->
+            if (selectedTab != tab) {
+                if (navigationHistory.contains(tab)) {
+                    navigationHistory.remove(tab)
+                }
+                navigationHistory.add(tab)
+                selectedTab = tab
+            }
+            viewModel.setNavigateToTab(null) // Consume the navigation
+        }
+    }
+
+    BackHandler(enabled = selectedTab != 0 || navigationHistory.size > 1) {
+        if (navigationHistory.size > 1) {
+            navigationHistory.removeAt(navigationHistory.size - 1)
+            selectedTab = navigationHistory.last()
+        } else {
+            selectedTab = 0
+        }
+    }
+
+    fun navigateTo(tab: Int) {
+        if (selectedTab != tab) {
+            // Remove the tab if it already exists in history to bring it to the end (most recent)
+            navigationHistory.remove(tab)
+            navigationHistory.add(tab)
+            selectedTab = tab
+        }
+    }
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        bottomBar = {
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surface,
+                tonalElevation = 8.dp,
+                modifier = Modifier
+                    .navigationBarsPadding()
+                    .testTag("saas_bottom_nav")
+            ) {
+                NavigationBarItem(
+                    selected = selectedTab == 0,
+                    onClick = { navigateTo(0) },
+                    icon = { Icon(Icons.Default.Home, contentDescription = "Dashboard") },
+                    label = { Text("Dashboard") },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    ),
+                    modifier = Modifier.testTag("nav_tab_dashboard")
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 1,
+                    onClick = { navigateTo(1) },
+                    icon = { Icon(Icons.Default.CalendarMonth, contentDescription = "Citas") },
+                    label = { Text("Citas") },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    ),
+                    modifier = Modifier.testTag("nav_tab_citas")
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 2,
+                    onClick = { navigateTo(2) },
+                    icon = { Icon(Icons.Default.History, contentDescription = "Historial") },
+                    label = { Text("Historial") },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    ),
+                    modifier = Modifier.testTag("nav_tab_historial")
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 3,
+                    onClick = { navigateTo(3) },
+                    icon = { Icon(Icons.Default.Settings, contentDescription = "Gestión") },
+                    label = { Text("Gestión") },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    ),
+                    modifier = Modifier.testTag("nav_tab_gestion")
+                )
+            }
+        }
+    ) { innerPadding ->
+        // Render current screen with transition
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            when (selectedTab) {
+                0 -> DashboardScreen(viewModel = viewModel)
+                1 -> CitasScreen(viewModel = viewModel)
+                2 -> HistorialScreen(viewModel = viewModel)
+                3 -> ConfiguracionScreen(viewModel = viewModel)
+            }
+        }
+    }
+}

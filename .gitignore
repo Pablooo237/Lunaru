@@ -1,0 +1,21 @@
+*.iml
+.gradle
+.kotlin
+/local.properties
+/.idea/
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+.env
+debug.keystore
+
+# Build artifacts and machine-local files
+app/release/
+*.apk
+*.aab
+build_output.txt
+*.ap_
+*.hprof
