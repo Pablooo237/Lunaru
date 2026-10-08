@@ -1,5 +1,9 @@
 package com.lunaru.controlfinanciero.data
 
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
 /**
  * Money helper: storage stays as Double (Firestore schema is unchanged),
  * but sums/aggregations are computed in integer cents to avoid binary
@@ -20,4 +24,22 @@ object Money {
     /** Commission earned on an income, in cents, given a percentage (e.g. 10.0 = 10%). */
     fun commissionCents(incomeCents: Long, commissionPercent: Double): Long =
         Math.round(incomeCents * commissionPercent / 100.0)
+}
+
+/**
+ * Month-key helpers. [SimpleDateFormat] is relatively expensive to create, so
+ * aggregates that touch every transaction should reuse a single instance instead
+ * of allocating one per row. Format matches the app's canonical `yyyy-MM` keys.
+ */
+object MonthKey {
+    private val format = SimpleDateFormat("yyyy-MM", Locale.getDefault())
+
+    /** Canonical month key (`yyyy-MM`) for an epoch-millis timestamp. */
+    fun of(timestamp: Long): String = format.format(Date(timestamp))
+
+    /** Canonical month key for "now". */
+    fun current(): String = format.format(Date())
+
+    /** True if [timestamp] falls in the month identified by [monthKey] (`yyyy-MM`). */
+    fun matches(timestamp: Long, monthKey: String): Boolean = of(timestamp) == monthKey
 }

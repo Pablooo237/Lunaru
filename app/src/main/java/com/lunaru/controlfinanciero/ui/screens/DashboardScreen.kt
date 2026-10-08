@@ -52,7 +52,7 @@ fun DashboardScreen(
 
     val currentTheme by viewModel.themeMode.collectAsState()
     val negocio by viewModel.negocioInfo.collectAsState(initial = null)
-    val transList by viewModel.transacciones.collectAsState(initial = emptyList())
+    val transacciones by viewModel.transacciones.collectAsState(initial = emptyList())
     val upcomingAppointmentsRaw by viewModel.citas.collectAsState(initial = emptyList())
 
     val upcomingAppointments = remember(upcomingAppointmentsRaw) {
@@ -641,13 +641,17 @@ fun DashboardScreen(
                         } else {
                             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                 paymentMethodsBreakdown.forEach { (method, totalAmount) ->
-                                    // Calculate income and expenses for this specific method (Filtered by selected month)
-                                    val methodTransactions = transList.filter { 
+                                    // Income/expenses for this method, within the selected month
+                                    val methodTransactions = transacciones.filter {
                                         it.metodoPago.equals(method, ignoreCase = true) &&
-                                        try { SimpleDateFormat("yyyy-MM", Locale.getDefault()).format(Date(it.timestamp)) == selectedMonth } catch (_: Exception) { false }
+                                            MonthKey.matches(it.timestamp, selectedMonth)
                                     }
-                                    val income = methodTransactions.asSequence().filter { it.tipo == "INGRESOS" }.sumOf { it.monto + it.extra }
-                                    val expenses = methodTransactions.asSequence().filter { it.tipo == "EGRESOS" }.sumOf { it.monto }
+                                    val income = Money.fromCents(
+                                        methodTransactions.asSequence().filter { it.tipo == "INGRESOS" }.sumOf { Money.incomeCents(it) }
+                                    )
+                                    val expenses = Money.fromCents(
+                                        methodTransactions.asSequence().filter { it.tipo == "EGRESOS" }.sumOf { Money.expenseCents(it) }
+                                    )
 
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),

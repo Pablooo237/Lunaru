@@ -445,7 +445,7 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
 
         transList.forEach { trans ->
             val transMonthStr = try {
-                SimpleDateFormat("yyyy-MM", Locale.getDefault()).format(Date(trans.timestamp))
+                MonthKey.of(trans.timestamp)
             } catch (_: Exception) {
                 ""
             }
@@ -468,7 +468,7 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
     val paymentMethodBreakdown = combine(transacciones, selectedMonth) { transList, currentMonthStr ->
         val monthlyTrans = transList.filter {
             try {
-                SimpleDateFormat("yyyy-MM", Locale.getDefault()).format(Date(it.timestamp)) == currentMonthStr
+                MonthKey.matches(it.timestamp, currentMonthStr)
             } catch (_: Exception) { false }
         }
 
@@ -495,7 +495,7 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
     val employeeCommissions = combine(transacciones, empleados, selectedMonth) { transList, empList, currentMonthStr ->
         val monthlyTrans = transList.filter {
             try {
-                SimpleDateFormat("yyyy-MM", Locale.getDefault()).format(Date(it.timestamp)) == currentMonthStr
+                MonthKey.matches(it.timestamp, currentMonthStr)
             } catch (_: Exception) { false }
         }
 
