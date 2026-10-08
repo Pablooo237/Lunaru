@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -9,13 +8,15 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.listSaver
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
 import com.example.viewmodel.LicenseState
 import com.example.viewmodel.SaaSViewModel
 
@@ -60,46 +61,50 @@ private fun LicenseLoadingScreen() {
     }
 }
 
+private object Routes {
+    const val DASHBOARD = "dashboard"
+    const val CITAS = "citas"
+    const val HISTORIAL = "historial"
+    const val CONFIG = "config"
+
+    fun fromTabIndex(index: Int): String = when (index) {
+        1 -> CITAS
+        2 -> HISTORIAL
+        3 -> CONFIG
+        else -> DASHBOARD
+    }
+}
+
 @Composable
 fun SaaSAppShell(viewModel: SaaSViewModel) {
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    val navigationHistory = rememberSaveable(
-        saver = listSaver(
-            save = { it.toList() },
-            restore = { it.toMutableStateList() }
-        )
-    ) { mutableStateListOf(0) }
+    val navController = rememberNavController()
     val navigateToTab by viewModel.navigateToTab.collectAsState()
     val syncError by viewModel.syncError.collectAsState()
 
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+
     LaunchedEffect(navigateToTab) {
         navigateToTab?.let { tab ->
-            if (selectedTab != tab) {
-                if (navigationHistory.contains(tab)) {
-                    navigationHistory.remove(tab)
+            val route = Routes.fromTabIndex(tab)
+            if (currentRoute != route) {
+                navController.navigate(route) {
+                    launchSingleTop = true
+                    popUpTo(Routes.DASHBOARD) { saveState = true }
+                    restoreState = true
                 }
-                navigationHistory.add(tab)
-                selectedTab = tab
             }
             viewModel.setNavigateToTab(null) // Consume the navigation
         }
     }
 
-    BackHandler(enabled = selectedTab != 0 || navigationHistory.size > 1) {
-        if (navigationHistory.size > 1) {
-            navigationHistory.removeAt(navigationHistory.size - 1)
-            selectedTab = navigationHistory.last()
-        } else {
-            selectedTab = 0
-        }
-    }
-
-    fun navigateTo(tab: Int) {
-        if (selectedTab != tab) {
-            // Remove the tab if it already exists in history to bring it to the end (most recent)
-            navigationHistory.remove(tab)
-            navigationHistory.add(tab)
-            selectedTab = tab
+    fun navigateTo(route: String) {
+        if (currentRoute != route) {
+            navController.navigate(route) {
+                launchSingleTop = true
+                popUpTo(Routes.DASHBOARD) { saveState = true }
+                restoreState = true
+            }
         }
     }
 
@@ -114,8 +119,8 @@ fun SaaSAppShell(viewModel: SaaSViewModel) {
                     .testTag("saas_bottom_nav")
             ) {
                 NavigationBarItem(
-                    selected = selectedTab == 0,
-                    onClick = { navigateTo(0) },
+                    selected = currentRoute == Routes.DASHBOARD,
+                    onClick = { navigateTo(Routes.DASHBOARD) },
                     icon = { Icon(Icons.Default.Home, contentDescription = "Dashboard") },
                     label = { Text("Dashboard") },
                     colors = NavigationBarItemDefaults.colors(
@@ -128,8 +133,8 @@ fun SaaSAppShell(viewModel: SaaSViewModel) {
                     modifier = Modifier.testTag("nav_tab_dashboard")
                 )
                 NavigationBarItem(
-                    selected = selectedTab == 1,
-                    onClick = { navigateTo(1) },
+                    selected = currentRoute == Routes.CITAS,
+                    onClick = { navigateTo(Routes.CITAS) },
                     icon = { Icon(Icons.Default.CalendarMonth, contentDescription = "Citas") },
                     label = { Text("Citas") },
                     colors = NavigationBarItemDefaults.colors(
@@ -142,8 +147,8 @@ fun SaaSAppShell(viewModel: SaaSViewModel) {
                     modifier = Modifier.testTag("nav_tab_citas")
                 )
                 NavigationBarItem(
-                    selected = selectedTab == 2,
-                    onClick = { navigateTo(2) },
+                    selected = currentRoute == Routes.HISTORIAL,
+                    onClick = { navigateTo(Routes.HISTORIAL) },
                     icon = { Icon(Icons.Default.History, contentDescription = "Historial") },
                     label = { Text("Historial") },
                     colors = NavigationBarItemDefaults.colors(
@@ -156,8 +161,8 @@ fun SaaSAppShell(viewModel: SaaSViewModel) {
                     modifier = Modifier.testTag("nav_tab_historial")
                 )
                 NavigationBarItem(
-                    selected = selectedTab == 3,
-                    onClick = { navigateTo(3) },
+                    selected = currentRoute == Routes.CONFIG,
+                    onClick = { navigateTo(Routes.CONFIG) },
                     icon = { Icon(Icons.Default.Settings, contentDescription = "Gestión") },
                     label = { Text("Gestión") },
                     colors = NavigationBarItemDefaults.colors(
@@ -183,14 +188,15 @@ fun SaaSAppShell(viewModel: SaaSViewModel) {
                     onRetry = { viewModel.retrySync() },
                 )
             }
-            // Render current screen with transition
-            Box(modifier = Modifier.fillMaxSize()) {
-                when (selectedTab) {
-                    0 -> DashboardScreen(viewModel = viewModel)
-                    1 -> CitasScreen(viewModel = viewModel)
-                    2 -> HistorialScreen(viewModel = viewModel)
-                    3 -> ConfiguracionScreen(viewModel = viewModel)
-                }
+            NavHost(
+                navController = navController,
+                startDestination = Routes.DASHBOARD,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                composable(Routes.DASHBOARD) { DashboardScreen(viewModel = viewModel) }
+                composable(Routes.CITAS) { CitasScreen(viewModel = viewModel) }
+                composable(Routes.HISTORIAL) { HistorialScreen(viewModel = viewModel) }
+                composable(Routes.CONFIG) { ConfiguracionScreen(viewModel = viewModel) }
             }
         }
     }
