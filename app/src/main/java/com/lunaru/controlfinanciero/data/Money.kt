@@ -32,13 +32,17 @@ object Money {
  * of allocating one per row. Format matches the app's canonical `yyyy-MM` keys.
  */
 object MonthKey {
-    private val format = SimpleDateFormat("yyyy-MM", Locale.getDefault())
+    // SimpleDateFormat isn't thread-safe, so back the shared instance with a
+    // ThreadLocal: one formatter per thread, allocated lazily, reused forever.
+    private val format = ThreadLocal.withInitial {
+        SimpleDateFormat("yyyy-MM", Locale.getDefault())
+    }
 
     /** Canonical month key (`yyyy-MM`) for an epoch-millis timestamp. */
-    fun of(timestamp: Long): String = format.format(Date(timestamp))
+    fun of(timestamp: Long): String = format.get()!!.format(Date(timestamp))
 
     /** Canonical month key for "now". */
-    fun current(): String = format.format(Date())
+    fun current(): String = format.get()!!.format(Date())
 
     /** True if [timestamp] falls in the month identified by [monthKey] (`yyyy-MM`). */
     fun matches(timestamp: Long, monthKey: String): Boolean = of(timestamp) == monthKey

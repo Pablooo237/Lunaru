@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.lunaru.controlfinanciero.ControlFinancieroApp
 import com.lunaru.controlfinanciero.data.*
 import com.lunaru.controlfinanciero.notification.NotificationScheduler
+import com.lunaru.controlfinanciero.util.Phone
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -204,18 +205,8 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // --- PHONE NORMALIZATION (Ecuador) ---
-    // Returns the normalized phone with country code, "" for blank input, or null if invalid.
-    fun normalizeEcuadorPhone(raw: String): String? {
-        val digits = raw.filter { it.isDigit() }
-        return when {
-            digits.isEmpty() -> ""
-            digits.startsWith("593") && digits.length == 12 -> "+$digits"
-            digits.startsWith("0") && digits.length == 10 -> "+593" + digits.drop(1)
-            digits.length == 9 -> "+593$digits"
-            digits.length >= 8 -> "+$digits"
-            else -> null
-        }
-    }
+    // Delegates to the pure helper so it can be unit tested on the JVM.
+    fun normalizeEcuadorPhone(raw: String): String? = Phone.normalizeEcuadorPhone(raw)
 
     // --- TRANSACTION ACTIONS ---
     fun saveIncome(servicio: String, extra: Double, empleado: String, metodoPago: String, nota: String, montoBase: Double, timestamp: Long = 0L) {
