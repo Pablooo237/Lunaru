@@ -9,6 +9,8 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -60,8 +62,13 @@ private fun LicenseLoadingScreen() {
 
 @Composable
 fun SaaSAppShell(viewModel: SaaSViewModel) {
-    var selectedTab by remember { mutableIntStateOf(0) }
-    val navigationHistory = remember { mutableStateListOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    val navigationHistory = rememberSaveable(
+        saver = listSaver(
+            save = { it.toList() },
+            restore = { it.toMutableStateList() }
+        )
+    ) { mutableStateListOf(0) }
     val navigateToTab by viewModel.navigateToTab.collectAsState()
     val syncError by viewModel.syncError.collectAsState()
 

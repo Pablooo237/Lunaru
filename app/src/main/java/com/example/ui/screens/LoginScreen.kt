@@ -221,7 +221,7 @@ fun LoginScreen(
                             if (email.isNotBlank() && password.isNotBlank()) {
                                 viewModel.login(email, password, onLoginSuccess)
                             } else {
-                                viewModel.loginError.value = "Por favor completa todos los campos"
+                                viewModel.setLoginError("Por favor completa todos los campos")
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),

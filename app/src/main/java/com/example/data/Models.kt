@@ -3,15 +3,14 @@ package com.example.data
 import com.google.firebase.firestore.PropertyName
 import java.util.Date
 
+// NOTE: Firestore's toObject() maps via setters, so model properties must stay `var`.
+// Repository code never mutates shared instances: it uses copy() before writing.
+
 data class Negocio(
     @get:PropertyName("nombre_local") @set:PropertyName("nombre_local") var nombreLocal: String = "",
     var dueno: String = "",
     @get:PropertyName("estado_licencia") @set:PropertyName("estado_licencia") var estadoLicencia: String = "ACTIVO", // "ACTIVO" or "SUSPENDIDO"
     @get:PropertyName("fecha_vencimiento") @set:PropertyName("fecha_vencimiento") var fechaVencimiento: Date = Date(),
-    @get:PropertyName("auth_id") @set:PropertyName("auth_id") var authId: String = "",
-    var celular: String = "",
-    @get:PropertyName("is_trial") @set:PropertyName("is_trial") var isTrial: Boolean = false,
-    var plan: String = "BASIC"
 )
 
 data class Cliente(

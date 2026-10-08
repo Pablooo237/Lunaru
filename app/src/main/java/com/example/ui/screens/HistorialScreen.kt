@@ -14,6 +14,7 @@ import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,7 +45,7 @@ fun HistorialScreen(
     val localConfig by viewModel.config.collectAsState()
 
     // Filters states connected to ViewModel
-    val searchQuery by viewModel.searchQueries.collectAsState()
+    val searchQuery by viewModel.searchQuery.collectAsState()
     val selectedType by viewModel.filterType.collectAsState()
     val selectedEmployee by viewModel.filterEmployee.collectAsState()
     val selectedPaymentMethod by viewModel.filterPaymentMethod.collectAsState()
@@ -63,7 +64,7 @@ fun HistorialScreen(
     var typeExpanded by remember { mutableStateOf(value = false) }
     var employeeExpanded by remember { mutableStateOf(false) }
     var paymentExpanded by remember { mutableStateOf(false) }
-    var showDatePicker by remember { mutableStateOf(false) }
+    var showDatePicker by rememberSaveable { mutableStateOf(false) }
     var transactionToDelete by remember { mutableStateOf<Transaccion?>(null) }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -140,12 +141,12 @@ fun HistorialScreen(
             // 1. FREE-TEXT SEARCH BOX
             OutlinedTextField(
                 value = searchQuery,
-                onValueChange = { viewModel.searchQueries.value = it },
+                onValueChange = { viewModel.setSearchQuery(it) },
                 placeholder = { Text("Buscar concepto o nota...", color = secondaryTextColor) },
                 leadingIcon = { Icon(imageVector = Icons.Outlined.Search, contentDescription = "Buscar", tint = secondaryTextColor) },
                 trailingIcon = {
                     if (searchQuery.isNotBlank()) {
-                        IconButton(onClick = { viewModel.searchQueries.value = "" }) {
+                        IconButton(onClick = { viewModel.setSearchQuery("") }) {
                             Icon(imageVector = Icons.Default.Clear, contentDescription = "Limpiar", tint = secondaryTextColor)
                         }
                     }
@@ -205,7 +206,7 @@ fun HistorialScreen(
                             DropdownMenuItem(
                                 text = { Text(if (t == "TODOS") "Todos" else if (t == "INGRESOS") "Ingresos" else "Gastos", color = mainTextColor) },
                                 onClick = {
-                                    viewModel.filterType.value = t
+                                    viewModel.setFilterType(t)
                                     typeExpanded = false
                                 }
                             )
@@ -241,7 +242,7 @@ fun HistorialScreen(
                         DropdownMenuItem(
                             text = { Text("Todos", color = mainTextColor) },
                             onClick = {
-                                viewModel.filterEmployee.value = "TODOS"
+                                viewModel.setFilterEmployee("TODOS")
                                 employeeExpanded = false
                             }
                         )
@@ -249,7 +250,7 @@ fun HistorialScreen(
                             DropdownMenuItem(
                                 text = { Text(emp.fullName(), color = mainTextColor) },
                                 onClick = {
-                                    viewModel.filterEmployee.value = emp.fullName()
+                                    viewModel.setFilterEmployee(emp.fullName())
                                     employeeExpanded = false
                                 }
                             )
@@ -286,7 +287,7 @@ fun HistorialScreen(
                             DropdownMenuItem(
                                 text = { Text(if (p == "TODOS") "Todos" else p, color = mainTextColor) },
                                 onClick = {
-                                    viewModel.filterPaymentMethod.value = p
+                                    viewModel.setFilterPaymentMethod(p)
                                     paymentExpanded = false
                                 }
                             )
@@ -307,7 +308,7 @@ fun HistorialScreen(
                     DatePickerDialogCustom(
                         initialDateStr = selectedDate ?: SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()),
                         onDateSelected = {
-                            viewModel.filterDate.value = it
+                            viewModel.setFilterDate(it)
                             showDatePicker = false
                         }
                     ) { showDatePicker = false }
@@ -345,12 +346,7 @@ fun HistorialScreen(
 
                 if ((selectedDate != null) || (selectedType != "TODOS") || (selectedEmployee != "TODOS") || (selectedPaymentMethod != "TODOS")) {
                     TextButton(
-                        onClick = {
-                            viewModel.filterType.value = "TODOS"
-                            viewModel.filterEmployee.value = "TODOS"
-                            viewModel.filterPaymentMethod.value = "TODOS"
-                            viewModel.filterDate.value = null
-                        },
+                        onClick = { viewModel.clearHistoryFilters() },
                         contentPadding = PaddingValues(0.dp)
                     ) {
                         Icon(imageVector = Icons.Outlined.Cancel, contentDescription = "Limpiar", modifier = Modifier.size(16.dp))

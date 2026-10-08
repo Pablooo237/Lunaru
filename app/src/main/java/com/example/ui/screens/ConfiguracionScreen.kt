@@ -18,6 +18,7 @@ import androidx.core.graphics.toColorInt
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,7 +45,7 @@ fun ConfiguracionScreen(
     viewModel: SaaSViewModel,
     modifier: Modifier = Modifier
 ) {
-    var selectedSettingTab by remember { mutableIntStateOf(0) }
+    var selectedSettingTab by rememberSaveable { mutableIntStateOf(0) }
     val settingTabs = listOf(
         "Personal" to Icons.Default.People,
         "Clientes" to Icons.Default.Face,

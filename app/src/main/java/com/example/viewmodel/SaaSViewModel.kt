@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.ControlFinancieroApp
 import com.example.data.*
 import com.example.notification.NotificationScheduler
 import kotlinx.coroutines.flow.*
@@ -13,7 +14,7 @@ import java.text.SimpleDateFormat
 import java.util.*
 class SaaSViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val repository = SaaSRepository()
+    private val repository = (application as ControlFinancieroApp).container.repository
     private val themePrefs = application.getSharedPreferences("app_theme_prefs", Context.MODE_PRIVATE)
 
     // Expose flows from Repository
@@ -56,16 +57,55 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
     private val _themeMode = MutableStateFlow(themePrefs.getString("theme_mode", "SYSTEM") ?: "SYSTEM")
     val themeMode: StateFlow<String> = _themeMode.asStateFlow()
 
-    // Auth forms & UI state
-    val loginError = MutableStateFlow<String?>(null)
-    val loginLoading = MutableStateFlow(value = false)
+    // Auth forms & UI state (private mutables exposed as read-only flows)
+    private val _loginError = MutableStateFlow<String?>(null)
+    val loginError: StateFlow<String?> = _loginError.asStateFlow()
+    private val _loginLoading = MutableStateFlow(value = false)
+    val loginLoading: StateFlow<Boolean> = _loginLoading.asStateFlow()
 
     // History filter states
-    val searchQueries = MutableStateFlow("")
-    val filterType = MutableStateFlow("TODOS") // "TODOS", "INGRESOS", "EGRESOS"
-    val filterEmployee = MutableStateFlow("TODOS")
-    val filterPaymentMethod = MutableStateFlow("TODOS")
-    val filterDate = MutableStateFlow<String?>(null) // Format: "YYYY-MM-DD"
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+    private val _filterType = MutableStateFlow("TODOS") // "TODOS", "INGRESOS", "EGRESOS"
+    val filterType: StateFlow<String> = _filterType.asStateFlow()
+    private val _filterEmployee = MutableStateFlow("TODOS")
+    val filterEmployee: StateFlow<String> = _filterEmployee.asStateFlow()
+    private val _filterPaymentMethod = MutableStateFlow("TODOS")
+    val filterPaymentMethod: StateFlow<String> = _filterPaymentMethod.asStateFlow()
+    private val _filterDate = MutableStateFlow<String?>(null) // Format: "YYYY-MM-DD"
+    val filterDate: StateFlow<String?> = _filterDate.asStateFlow()
+
+    fun setLoginError(message: String?) {
+        _loginError.value = message
+    }
+
+    fun setSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
+
+    fun setFilterType(type: String) {
+        _filterType.value = type
+    }
+
+    fun setFilterEmployee(employee: String) {
+        _filterEmployee.value = employee
+    }
+
+    fun setFilterPaymentMethod(method: String) {
+        _filterPaymentMethod.value = method
+    }
+
+    fun setFilterDate(date: String?) {
+        _filterDate.value = date
+    }
+
+    fun clearHistoryFilters() {
+        _filterType.value = "TODOS"
+        _filterEmployee.value = "TODOS"
+        _filterPaymentMethod.value = "TODOS"
+        _filterDate.value = null
+        _searchQuery.value = ""
+    }
 
     // Selected month for Dashboard/History filtering ("yyyy-MM"). Starts on current month.
     private val _selectedMonth = MutableStateFlow(SimpleDateFormat("yyyy-MM", Locale.getDefault()).format(Date()))
@@ -75,7 +115,7 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
         if (_selectedMonth.value != month) {
             _selectedMonth.value = month
             // Clear the day filter so data from another month cannot leak into this view
-            filterDate.value = null
+            setFilterDate(null)
         }
     }
 
@@ -131,18 +171,18 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- AUTHENTICATION ACTIONS ---
     fun login(email: String, pass: String, onSuccess: () -> Unit) {
-        loginLoading.value = true
-        loginError.value = null
+        _loginLoading.value = true
+        _loginError.value = null
         repository.firebaseLogin(
             email,
             pass,
             onSuccess = {
-                loginLoading.value = false
+                _loginLoading.value = false
                 onSuccess()
             },
         ) { err ->
-            loginLoading.value = false
-            loginError.value = err
+            _loginLoading.value = false
+            _loginError.value = err
         }
     }
 
@@ -150,11 +190,7 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
         repository.logout()
         // Reset view filters so the next session doesn't inherit the previous one
         setSelectedMonth(SimpleDateFormat("yyyy-MM", Locale.getDefault()).format(Date()))
-        filterDate.value = null
-        searchQueries.value = ""
-        filterType.value = "TODOS"
-        filterEmployee.value = "TODOS"
-        filterPaymentMethod.value = "TODOS"
+        clearHistoryFilters()
     }
 
     fun refreshLicenseManually() {
@@ -402,10 +438,10 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
             .sortedDescending()
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // 1. Balance General (Monthly aggregates)
+    // 1. Balance General (Monthly aggregates, computed in cents)
     val monthlyBalance = combine(transacciones, selectedMonth) { transList, currentMonthStr ->
-        var totalIngresos = 0.0
-        var totalEgresos = 0.0
+        var ingresosCents = 0L
+        var egresosCents = 0L
 
         transList.forEach { trans ->
             val transMonthStr = try {
@@ -416,13 +452,15 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
 
             if (transMonthStr == currentMonthStr) {
                 if (trans.tipo == "INGRESOS") {
-                    totalIngresos += (trans.monto + trans.extra)
+                    ingresosCents += Money.incomeCents(trans)
                 } else {
-                    totalEgresos += trans.monto
+                    egresosCents += Money.expenseCents(trans)
                 }
             }
         }
 
+        val totalIngresos = Money.fromCents(ingresosCents)
+        val totalEgresos = Money.fromCents(egresosCents)
         Triple(totalIngresos, totalEgresos, totalIngresos - totalEgresos)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Triple(0.0, 0.0, 0.0))
 
@@ -434,18 +472,18 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
             } catch (_: Exception) { false }
         }
 
-        val breakdown = mutableMapOf<String, Double>()
+        val breakdown = mutableMapOf<String, Long>()
         monthlyTrans.forEach { trans ->
             val met = trans.metodoPago.ifBlank { "No especificado" }
-            val amount = if (trans.tipo == "INGRESOS") {
-                trans.monto + trans.extra
+            val amountCents = if (trans.tipo == "INGRESOS") {
+                Money.incomeCents(trans)
             } else {
-                -trans.monto
+                -Money.expenseCents(trans)
             }
-            breakdown[met] = (breakdown[met] ?: 0.0) + amount
+            breakdown[met] = (breakdown[met] ?: 0L) + amountCents
         }
         breakdown.entries.asSequence()
-            .map { it.key to it.value }
+            .map { it.key to Money.fromCents(it.value) }
             .sortedByDescending { it.second }
             .toList()
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -465,36 +503,34 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
             val empName = emp.fullName()
             
             // Total generated from service sales
-            val generated = monthlyTrans.asSequence()
+            val generatedCents = monthlyTrans.asSequence()
                 .filter { (it.tipo == "INGRESOS") && (it.empleado == empName) }
-                .sumOf { it.monto + it.extra }
+                .sumOf { Money.incomeCents(it) }
 
             // Earned commissions (based on commission % on total generated: base service + extra)
-            val earned = monthlyTrans.asSequence()
+            val earnedCents = monthlyTrans.asSequence()
                 .filter { (it.tipo == "INGRESOS") && (it.empleado == empName) }
-                .sumOf { (it.monto + it.extra) * (emp.comision / 100.0) }
+                .sumOf { Money.commissionCents(Money.incomeCents(it), emp.comision) }
 
             // Expenses associated to this employee under category "Personal"
-            val paid = monthlyTrans.asSequence()
+            val paidCents = monthlyTrans.asSequence()
                 .filter { it.tipo == "EGRESOS" && it.categoria == "Personal" && it.empleado == empName }
-                .sumOf { it.monto }
-
-            val pending = earned - paid
+                .sumOf { Money.expenseCents(it) }
 
             EmployeeCommissionInfo(
                 empleado = emp,
-                totalGenerado = generated,
+                totalGenerado = Money.fromCents(generatedCents),
                 comisionPorcentaje = emp.comision,
-                comisionGanada = earned,
-                comisionPagada = paid,
-                pendientePago = pending
+                comisionGanada = Money.fromCents(earnedCents),
+                comisionPagada = Money.fromCents(paidCents),
+                pendientePago = Money.fromCents(earnedCents - paidCents)
             )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // --- FILTERED TRANSACTIONS HISTORY ---
     val filteredTransactions = combine(
-        listOf(transacciones, searchQueries, filterType, filterEmployee, filterPaymentMethod, filterDate, selectedMonth)
+        listOf(transacciones, searchQuery, filterType, filterEmployee, filterPaymentMethod, filterDate, selectedMonth)
     ) { array ->
         @Suppress("UNCHECKED_CAST")
         val list = array[0] as List<Transaccion>

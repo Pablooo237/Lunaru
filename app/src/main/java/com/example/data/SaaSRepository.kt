@@ -312,8 +312,8 @@ class SaaSRepository {
     suspend fun addCliente(cliente: Cliente): String {
         val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
         val docRef = negociosRef(uid).collection("clientes").document()
-        cliente.id = docRef.id
-        docRef.set(cliente).await()
+        val toSave = cliente.copy(id = docRef.id)
+        docRef.set(toSave).await()
         return docRef.id
     }
 
@@ -331,9 +331,8 @@ class SaaSRepository {
     suspend fun addCita(cita: Cita): String {
         val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
         val uniqueId = UUID.randomUUID().toString()
-        cita.id = uniqueId
-        cita.timestamp = System.currentTimeMillis()
-        negociosRef(uid).collection("citas").document(uniqueId).set(cita).await()
+        val toSave = cita.copy(id = uniqueId, timestamp = System.currentTimeMillis())
+        negociosRef(uid).collection("citas").document(uniqueId).set(toSave).await()
         return uniqueId
     }
 
@@ -350,12 +349,10 @@ class SaaSRepository {
     // TRANSACCIONES
     suspend fun addTransaccion(transaccion: Transaccion): String {
         val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
-        if (transaccion.timestamp == 0L) {
-            transaccion.timestamp = System.currentTimeMillis()
-        }
+        val ts = if (transaccion.timestamp == 0L) System.currentTimeMillis() else transaccion.timestamp
         val docRef = negociosRef(uid).collection("historial").document()
-        transaccion.id = docRef.id
-        docRef.set(transaccion).await()
+        val toSave = transaccion.copy(id = docRef.id, timestamp = ts)
+        docRef.set(toSave).await()
         return docRef.id
     }
 
@@ -368,8 +365,8 @@ class SaaSRepository {
     suspend fun addEmpleado(empleado: Empleado): String {
         val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
         val docRef = negociosRef(uid).collection("personal").document()
-        empleado.id = docRef.id
-        docRef.set(empleado).await()
+        val toSave = empleado.copy(id = docRef.id)
+        docRef.set(toSave).await()
         return docRef.id
     }
 
@@ -387,8 +384,8 @@ class SaaSRepository {
     suspend fun addServicio(servicio: Servicio): String {
         val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
         val docRef = negociosRef(uid).collection("servicios").document()
-        servicio.id = docRef.id
-        docRef.set(servicio).await()
+        val toSave = servicio.copy(id = docRef.id)
+        docRef.set(toSave).await()
         return docRef.id
     }
 
