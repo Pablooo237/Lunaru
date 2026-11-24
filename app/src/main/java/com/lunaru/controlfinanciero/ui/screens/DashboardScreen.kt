@@ -19,11 +19,12 @@ import androidx.compose.material3.MenuAnchorType
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -37,6 +38,15 @@ import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.*
+import com.lunaru.controlfinanciero.ui.components.AnimatedMoneyText
+import com.lunaru.controlfinanciero.ui.components.AppTopBar
+import com.lunaru.controlfinanciero.ui.components.AppToastHost
+import com.lunaru.controlfinanciero.ui.components.EmptyState
+import com.lunaru.controlfinanciero.ui.components.ShimmerBox
+import com.lunaru.controlfinanciero.ui.components.CollectAppEvents
+import com.lunaru.controlfinanciero.ui.components.rememberToastState
+import com.lunaru.controlfinanciero.ui.theme.AppTheme
+import com.lunaru.controlfinanciero.ui.components.AppDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -45,6 +55,7 @@ fun DashboardScreen(
     modifier: Modifier = Modifier,
 ) {
     val balanceMonth by viewModel.monthlyBalance.collectAsState()
+    val isLoadingData by viewModel.isLoadingData.collectAsState()
     val paymentMethodsBreakdown by viewModel.paymentMethodBreakdown.collectAsState()
     val employeeCommissions by viewModel.employeeCommissions.collectAsState()
     val selectedMonth by viewModel.selectedMonth.collectAsState()
@@ -52,6 +63,7 @@ fun DashboardScreen(
 
     val currentTheme by viewModel.themeMode.collectAsState()
     val negocio by viewModel.negocioInfo.collectAsState(initial = null)
+    val isAdmin by viewModel.isAdmin.collectAsState()
     val transacciones by viewModel.transacciones.collectAsState(initial = emptyList())
     val upcomingAppointmentsRaw by viewModel.citas.collectAsState(initial = emptyList())
 
@@ -77,18 +89,10 @@ fun DashboardScreen(
     var showFormDialog by remember { mutableStateOf(value = false) }
     var selectedFormTab by remember { mutableIntStateOf(0) } // 0: Income, 1: Expense
 
-    val snackbarHostState = remember { SnackbarHostState() }
+    val toastState = rememberToastState()
 
     // Surface confirmed write results (success + error) from the ViewModel.
-    LaunchedEffect(Unit) {
-        viewModel.events.collect { event ->
-            val msg = when (event) {
-                is com.lunaru.controlfinanciero.viewmodel.AppEvent.Success -> event.message
-                is com.lunaru.controlfinanciero.viewmodel.AppEvent.Error -> event.message
-            }
-            snackbarHostState.showSnackbar(msg)
-        }
-    }
+    CollectAppEvents(viewModel, toastState)
 
     val formatCurrency = remember {
         NumberFormat.getCurrencyInstance(Locale.US).apply {
@@ -111,118 +115,108 @@ fun DashboardScreen(
     // Theme-aware colors using MaterialTheme.colorScheme directly
     val bgColor = MaterialTheme.colorScheme.background
     val cardBgColor = MaterialTheme.colorScheme.surface
+    val positiveColor = AppTheme.colors.positive
     val mainTextColor = MaterialTheme.colorScheme.onSurface
     val secondaryTextColor = MaterialTheme.colorScheme.onSurfaceVariant
     val borderColor = MaterialTheme.colorScheme.outlineVariant
     val chipBgColor = MaterialTheme.colorScheme.surfaceVariant
 
+    Box(modifier = modifier.fillMaxSize()) {
     Scaffold(
-        modifier = modifier.fillMaxSize(),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        modifier = Modifier.fillMaxSize(),
         topBar = {
-            // Modern Unified Header (Sticky)
-            Surface(
-                color = bgColor,
-                tonalElevation = 2.dp,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column {
-                        Text(
-                            text = "LUNARU",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.primary,
-                            letterSpacing = 1.5.sp,
-                        )
-                        Text(
-                            text = "Control de Finanzas",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = mainTextColor,
-                        )
-                    }
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        // Refresh Button
+            AppTopBar(
+                title = "Control de Finanzas",
+                actions = {
+                    // Admin: back to the business selector without signing out.
+                    if (isAdmin) {
                         IconButton(
-                            onClick = { viewModel.refreshLicenseManually() },
-                            modifier = Modifier.testTag("refresh_button"),
+                            onClick = { viewModel.backToSelector() },
+                            modifier = Modifier.testTag("back_to_selector"),
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "Sincronizar Manualmente",
+                                imageVector = Icons.Default.SwapHoriz,
+                                contentDescription = "Cambiar negocio",
                                 tint = MaterialTheme.colorScheme.primary,
                             )
                         }
+                    }
 
-                        // Theme Toggling Menu
-                        var showThemeMenu by remember { mutableStateOf(value = false) }
-                        Box {
-                            IconButton(onClick = { showThemeMenu = true }) {
-                                Icon(
-                                    imageVector = when (currentTheme) {
-                                        "LIGHT" -> Icons.Default.LightMode
-                                        "DARK" -> Icons.Default.DarkMode
-                                        else -> Icons.Outlined.SettingsSuggest
-                                    },
-                                    contentDescription = "Modificar Tema",
-                                    tint = mainTextColor,
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = showThemeMenu,
-                                onDismissRequest = { showThemeMenu = false },
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("Tema Claro") },
-                                    leadingIcon = { Icon(Icons.Default.LightMode, "Light") },
-                                    onClick = {
-                                        viewModel.setThemeMode("LIGHT")
-                                        showThemeMenu = false
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Tema Oscuro") },
-                                    leadingIcon = { Icon(Icons.Default.DarkMode, "Dark") },
-                                    onClick = {
-                                        viewModel.setThemeMode("DARK")
-                                        showThemeMenu = false
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Tema del Sistema") },
-                                    leadingIcon = { Icon(Icons.Default.SettingsSuggest, "System") },
-                                    onClick = {
-                                        viewModel.setThemeMode("SYSTEM")
-                                        showThemeMenu = false
-                                    },
-                                )
-                            }
+                    // Refresh Button
+                    IconButton(
+                        onClick = { viewModel.refreshLicenseManually() },
+                        modifier = Modifier.testTag("refresh_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Sincronizar Manualmente",
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+
+                    // Theme Toggling Menu
+                    var showThemeMenu by remember { mutableStateOf(value = false) }
+                    Box {
+                        IconButton(onClick = { showThemeMenu = true }) {
+                            Icon(
+                                imageVector = when (currentTheme) {
+                                    "LIGHT" -> Icons.Default.LightMode
+                                    "DARK" -> Icons.Default.DarkMode
+                                    else -> Icons.Outlined.SettingsSuggest
+                                },
+                                contentDescription = "Modificar Tema",
+                                tint = mainTextColor,
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showThemeMenu,
+                            onDismissRequest = { showThemeMenu = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Tema Claro") },
+                                leadingIcon = { Icon(Icons.Default.LightMode, "Light") },
+                                onClick = {
+                                    viewModel.setThemeMode("LIGHT")
+                                    showThemeMenu = false
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Tema Oscuro") },
+                                leadingIcon = { Icon(Icons.Default.DarkMode, "Dark") },
+                                onClick = {
+                                    viewModel.setThemeMode("DARK")
+                                    showThemeMenu = false
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Tema del Sistema") },
+                                leadingIcon = { Icon(Icons.Default.SettingsSuggest, "System") },
+                                onClick = {
+                                    viewModel.setThemeMode("SYSTEM")
+                                    showThemeMenu = false
+                                },
+                            )
                         }
                     }
-                }
-            }
+                },
+            )
         },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = { showFormDialog = true },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                shape = CircleShape,
-                modifier = Modifier.testTag("dashboard_fab"),
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = "Registrar Transacción",
-                    modifier = Modifier.size(28.dp),
-                )
+            // Admin review mode: no transactions can be registered.
+            if (!isAdmin) {
+                FloatingActionButton(
+                    onClick = { showFormDialog = true },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    shape = CircleShape,
+                    modifier = Modifier.testTag("dashboard_fab"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = "Registrar Transacción",
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
             }
         },
     ) { innerPadding ->
@@ -260,7 +254,7 @@ fun DashboardScreen(
                                     .size(10.dp)
                                     .drawBehind {
                                         drawCircle(
-                                            color = Color(0xFF22C55E).copy(alpha = pulseAlpha),
+                                            color = positiveColor.copy(alpha = pulseAlpha),
                                             radius = size.minDimension / 2f,
                                         )
                                     },
@@ -403,14 +397,19 @@ fun DashboardScreen(
                             .fillMaxWidth()
                             .background(
                                 Brush.linearGradient(
-                                    colors = listOf(MaterialTheme.colorScheme.primary, Color(0xFF1D4ED8)),
+                                    colors = listOf(AppTheme.colors.gradientStart, AppTheme.colors.gradientEnd),
                                 ),
                             )
                             .drawBehind {
                                 drawCircle(
-                                    color = Color.White.copy(alpha = 0.08f),
-                                    radius = size.maxDimension * 0.35f,
-                                    center = androidx.compose.ui.geometry.Offset(size.width * 0.9f, size.height * 0.1f),
+                                    color = Color.White.copy(alpha = 0.10f),
+                                    radius = size.maxDimension * 0.45f,
+                                    center = androidx.compose.ui.geometry.Offset(size.width * 0.95f, -size.height * 0.15f),
+                                )
+                                drawCircle(
+                                    color = Color.White.copy(alpha = 0.06f),
+                                    radius = size.maxDimension * 0.30f,
+                                    center = androidx.compose.ui.geometry.Offset(-size.width * 0.05f, size.height * 1.1f),
                                 )
                             }
                             .padding(20.dp),
@@ -418,58 +417,49 @@ fun DashboardScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             Column {
                                 Text(
-                                    text = "Balance Neto — ${remember(selectedMonth) { viewModel.monthLabel(selectedMonth) }}",
-                                    fontSize = 12.sp,
-                                    color = Color.White.copy(alpha = 0.8f),
-                                    fontWeight = FontWeight.Medium,
+                                    text = "BALANCE NETO",
+                                    style = AppTheme.typography.eyebrow,
+                                    color = Color.White.copy(alpha = 0.75f),
                                 )
                                 Text(
-                                    text = formatCurrency.format(balanceMonth.third),
-                                    fontSize = 32.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    text = remember(selectedMonth) { viewModel.monthLabel(selectedMonth) },
+                                    style = AppTheme.typography.meta,
+                                    color = Color.White.copy(alpha = 0.9f),
+                                    modifier = Modifier.padding(top = 2.dp),
+                                )
+                                AnimatedMoneyText(
+                                    value = balanceMonth.third,
+                                    style = AppTheme.typography.amountLarge,
                                     color = Color.White,
-                                    modifier = Modifier.padding(top = 4.dp),
+                                    formatter = formatCurrency,
+                                    modifier = Modifier.padding(top = 8.dp),
                                 )
                             }
-                            
+
                             HorizontalDivider(color = Color.White.copy(alpha = 0.15f), thickness = 1.dp)
-                            
+
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "INGRESOS",
-                                        fontSize = 9.sp,
-                                        color = Color.White.copy(alpha = 0.7f),
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.5.sp,
-                                    )
-                                    Text(
-                                        text = "+${formatCurrency.format(balanceMonth.first)}",
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF86EFAC),
-                                        modifier = Modifier.padding(top = 2.dp),
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "EGRESOS",
-                                        fontSize = 9.sp,
-                                        color = Color.White.copy(alpha = 0.7f),
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.5.sp,
-                                    )
-                                    Text(
-                                        text = "-${formatCurrency.format(balanceMonth.second)}",
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFFFCA5A5),
-                                        modifier = Modifier.padding(top = 2.dp),
-                                    )
-                                }
+                                BalancePill(
+                                    label = "INGRESOS",
+                                    amount = balanceMonth.first,
+                                    signPrefix = "+",
+                                    icon = Icons.Default.ArrowUpward,
+                                    amountColor = Color(0xFF86EFAC),
+                                    formatter = formatCurrency,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                BalancePill(
+                                    label = "EGRESOS",
+                                    amount = balanceMonth.second,
+                                    signPrefix = "-",
+                                    icon = Icons.Default.ArrowDownward,
+                                    amountColor = Color(0xFFFCA5A5),
+                                    formatter = formatCurrency,
+                                    modifier = Modifier.weight(1f),
+                                )
                             }
                         }
                     }
@@ -499,10 +489,8 @@ fun DashboardScreen(
                         ) {
                             Text(
                                 text = "PRÓXIMAS CITAS",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
+                                style = AppTheme.typography.eyebrow,
                                 color = secondaryTextColor,
-                                letterSpacing = 1.sp,
                             )
 
                             val todayDisplayStr = remember {
@@ -587,19 +575,27 @@ fun DashboardScreen(
                                     }
                                 }
                             }
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(60.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = "No hay más citas para hoy",
-                                    fontSize = 13.sp,
-                                    color = secondaryTextColor,
+                        } else if (isLoadingData) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ShimmerBox(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(40.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                )
+                                ShimmerBox(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.7f)
+                                        .height(40.dp),
+                                    shape = RoundedCornerShape(12.dp),
                                 )
                             }
+                        } else {
+                            EmptyState(
+                                icon = Icons.Default.EventNote,
+                                message = "No hay más citas para hoy",
+                                fill = false,
+                            )
                         }
                     }
                 }
@@ -618,26 +614,32 @@ fun DashboardScreen(
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
                             text = "Balance por Método de Pago",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = secondaryTextColor,
+                            style = AppTheme.typography.sectionTitle,
+                            color = mainTextColor,
                             modifier = Modifier.padding(bottom = 12.dp),
                         )
 
-                        if (paymentMethodsBreakdown.isEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(80.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = "No hay transacciones registradas este mes.",
-                                    fontSize = 13.sp,
-                                    color = secondaryTextColor,
-                                    textAlign = TextAlign.Center,
+                        if (isLoadingData) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                ShimmerBox(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(44.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                )
+                                ShimmerBox(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.8f)
+                                        .height(44.dp),
+                                    shape = RoundedCornerShape(12.dp),
                                 )
                             }
+                        } else if (paymentMethodsBreakdown.isEmpty()) {
+                            EmptyState(
+                                    icon = Icons.Default.ReceiptLong,
+                                    message = "No hay transacciones registradas este mes.",
+                                    fill = false,
+                                )
                         } else {
                             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                 paymentMethodsBreakdown.forEach { (method, totalAmount) ->
@@ -673,13 +675,13 @@ fun DashboardScreen(
                                                 Text(
                                                     text = "↑ ${formatCurrency.format(income)}",
                                                     fontSize = 11.sp,
-                                                    color = Color(0xFF16A34A),
+                                                    color = AppTheme.colors.positive,
                                                     fontWeight = FontWeight.Medium,
                                                 )
                                                 Text(
                                                     text = "↓ ${formatCurrency.format(expenses)}",
                                                     fontSize = 11.sp,
-                                                    color = Color(0xFFDC2626),
+                                                    color = AppTheme.colors.negative,
                                                     fontWeight = FontWeight.Medium,
                                                 )
                                             }
@@ -691,15 +693,15 @@ fun DashboardScreen(
                                                 fontSize = 10.sp,
                                                 color = secondaryTextColor,
                                             )
-                                            Text(
-                                                text = formatCurrency.format(totalAmount),
-                                                fontSize = 16.sp,
-                                                fontWeight = FontWeight.ExtraBold,
+                                            AnimatedMoneyText(
+                                                value = totalAmount,
+                                                style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.ExtraBold),
                                                 color = if (totalAmount >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                                                formatter = formatCurrency,
                                             )
                                         }
                                     }
-                                    
+
                                     if (method != paymentMethodsBreakdown.last().first) {
                                         HorizontalDivider(color = borderColor.copy(alpha = 0.5f), thickness = 0.5.dp)
                                     }
@@ -728,9 +730,8 @@ fun DashboardScreen(
                         ) {
                             Text(
                                 text = "Comisiones del Personal",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = secondaryTextColor,
+                                style = AppTheme.typography.sectionTitle,
+                                color = mainTextColor,
                             )
                             Icon(
                                 imageVector = Icons.Default.Groups,
@@ -742,91 +743,105 @@ fun DashboardScreen(
 
                         Spacer(modifier = Modifier.height(16.dp))
 
-                        if (employeeCommissions.isEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(80.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = "No hay personal registrado.",
-                                    fontSize = 13.sp,
-                                    color = secondaryTextColor,
+                        if (isLoadingData) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                ShimmerBox(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(44.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                )
+                                ShimmerBox(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.6f)
+                                        .height(44.dp),
+                                    shape = RoundedCornerShape(12.dp),
                                 )
                             }
+                        } else if (employeeCommissions.isEmpty()) {
+                            EmptyState(
+                                icon = Icons.Default.People,
+                                message = "No hay personal registrado.",
+                                fill = false,
+                            )
                         } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 employeeCommissions.forEach { info ->
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically,
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                        border = BorderStroke(1.dp, borderColor),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
-                                            Column {
-                                                Text(
-                                                    text = info.empleado.fullName(),
-                                                    fontSize = 15.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = mainTextColor,
-                                                )
-                                                Text(
-                                                    text = "Generó: ${formatCurrency.format(info.totalGenerado)} (${info.comisionPorcentaje.toInt()}%)",
-                                                    fontSize = 11.sp,
-                                                    color = secondaryTextColor,
-                                                )
-                                            }
-                                            
-                                            Column(horizontalAlignment = Alignment.End) {
-                                                Text(
-                                                    text = "Saldo Pendiente",
-                                                    fontSize = 10.sp,
-                                                    color = secondaryTextColor,
-                                                )
-                                                Text(
-                                                    text = formatCurrency.format(info.pendientePago),
-                                                    fontSize = 16.sp,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    color = when {
-                                                        info.pendientePago < 0 -> Color.Red
-                                                        info.pendientePago > 0 -> MaterialTheme.colorScheme.primary
-                                                        else -> Color(0xFF16A34A)
-                                                    },
-                                                )
-                                            }
-                                        }
-                                        
-                                        // Visual details
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        ) {
-                                            Surface(
-                                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                                shape = RoundedCornerShape(8.dp),
-                                                modifier = Modifier.weight(1f),
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically,
                                             ) {
-                                                Column(modifier = Modifier.padding(8.dp)) {
-                                                    Text("Comisión", fontSize = 9.sp, color = secondaryTextColor)
-                                                    Text(formatCurrency.format(info.comisionGanada), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = mainTextColor)
+                                                Column {
+                                                    Text(
+                                                        text = info.empleado.fullName(),
+                                                        fontSize = 15.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = mainTextColor,
+                                                    )
+                                                    Text(
+                                                        text = "Generó: ${formatCurrency.format(info.totalGenerado)} (${info.comisionPorcentaje.toInt()}%)",
+                                                        fontSize = 11.sp,
+                                                        color = secondaryTextColor,
+                                                    )
+                                                }
+
+                                                Column(horizontalAlignment = Alignment.End) {
+                                                    Text(
+                                                        text = "Saldo Pendiente",
+                                                        fontSize = 10.sp,
+                                                        color = secondaryTextColor,
+                                                    )
+                                                    Text(
+                                                        text = formatCurrency.format(info.pendientePago),
+                                                        fontSize = 16.sp,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        color = when {
+                                                            info.pendientePago < 0 -> MaterialTheme.colorScheme.error
+                                                            info.pendientePago > 0 -> MaterialTheme.colorScheme.primary
+                                                            else -> AppTheme.colors.positive
+                                                        },
+                                                    )
                                                 }
                                             }
-                                            Surface(
-                                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                                shape = RoundedCornerShape(8.dp),
-                                                modifier = Modifier.weight(1f),
+
+                                            // Visual details
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                                             ) {
-                                                Column(modifier = Modifier.padding(8.dp)) {
-                                                    Text("Pagado", fontSize = 9.sp, color = secondaryTextColor)
-                                                    Text(formatCurrency.format(info.comisionPagada), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = mainTextColor)
+                                                Surface(
+                                                    color = cardBgColor,
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    modifier = Modifier.weight(1f),
+                                                ) {
+                                                    Column(modifier = Modifier.padding(8.dp)) {
+                                                        Text("Comisión", fontSize = 9.sp, color = secondaryTextColor)
+                                                        Text(formatCurrency.format(info.comisionGanada), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = mainTextColor)
+                                                    }
+                                                }
+                                                Surface(
+                                                    color = cardBgColor,
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    modifier = Modifier.weight(1f),
+                                                ) {
+                                                    Column(modifier = Modifier.padding(8.dp)) {
+                                                        Text("Pagado", fontSize = 9.sp, color = secondaryTextColor)
+                                                        Text(formatCurrency.format(info.comisionPagada), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = mainTextColor)
+                                                    }
                                                 }
                                             }
                                         }
-                                    }
-                                    
-                                    if (info != employeeCommissions.last()) {
-                                        HorizontalDivider(color = borderColor.copy(alpha = 0.5f), thickness = 0.5.dp)
                                     }
                                 }
                             }
@@ -837,9 +852,12 @@ fun DashboardScreen(
         }
     }
 
+    AppToastHost(toastState)
+    }
+
     // INTERACTIVE INCOME / EXPENSE INPUT FORM DIALOG
     if (showFormDialog) {
-        Dialog(
+        AppDialog(
             onDismissRequest = { 
                 if (showFormDialog) showFormDialog = false 
             },
@@ -901,5 +919,48 @@ fun DashboardScreen(
                 }
             }
         }
+    }
+}
+
+/** Pill de ingresos/egresos sobre la tarjeta de balance con gradiente. */
+@Composable
+private fun BalancePill(
+    label: String,
+    amount: Double,
+    signPrefix: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    amountColor: Color,
+    formatter: NumberFormat,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.8f),
+                modifier = Modifier.size(12.dp),
+            )
+            Text(
+                text = label,
+                style = AppTheme.typography.badge,
+                color = Color.White.copy(alpha = 0.75f),
+            )
+        }
+        AnimatedMoneyText(
+            value = amount,
+            signPrefix = signPrefix,
+            style = AppTheme.typography.amountSmall,
+            color = amountColor,
+            formatter = formatter,
+            modifier = Modifier.padding(top = 4.dp),
+        )
     }
 }

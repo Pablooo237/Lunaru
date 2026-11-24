@@ -50,6 +50,8 @@ import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.*
+import com.lunaru.controlfinanciero.ui.theme.AppTheme
+import com.lunaru.controlfinanciero.ui.components.AppDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -105,12 +107,19 @@ fun CitaFormDialog(
         if (initialCita != null) parseTime(initialCita.hora) else (10 to 0)
     }
 
-    // Client Autocomplete filtered list
+    // Client Autocomplete filtered list (by name or cellphone digits). Kept as a
+    // bounded, non-scrollable list on purpose: the dialog is a LazyColumn, so a
+    // nested vertically-scrollable list in the same direction would crash.
     val filteredClients = remember(searchClientQuery, clients) {
-        if (searchClientQuery.isBlank()) {
+        val query = searchClientQuery.trim()
+        if (query.isBlank()) {
             emptyList()
         } else {
-            clients.filter { it.fullName().contains(searchClientQuery, ignoreCase = true) }
+            val digits = query.filter { it.isDigit() }
+            clients.filter { cli ->
+                cli.fullName().contains(query, ignoreCase = true) ||
+                    (digits.isNotEmpty() && cli.celular.filter { it.isDigit() }.contains(digits))
+            }
         }
     }
 
@@ -136,7 +145,7 @@ fun CitaFormDialog(
     var showTimePickerDialog by remember { mutableStateOf(false) }
 
     if (showTimePickerDialog) {
-        Dialog(onDismissRequest = { showTimePickerDialog = false }) {
+        AppDialog(onDismissRequest = { showTimePickerDialog = false }) {
             Card(
                 shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(containerColor = dialogBg),
@@ -149,8 +158,7 @@ fun CitaFormDialog(
                 ) {
                     Text(
                         text = "Seleccionar Hora",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
+                        style = AppTheme.typography.sectionTitle,
                         color = textMain
                     )
                     
@@ -176,7 +184,7 @@ fun CitaFormDialog(
         }
     }
 
-    Dialog(onDismissRequest = onDismiss) {
+    AppDialog(onDismissRequest = onDismiss) {
         Card(
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = dialogBg),
@@ -195,8 +203,7 @@ fun CitaFormDialog(
                 item {
                     Text(
                         text = title,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
+                        style = AppTheme.typography.sectionTitle,
                         color = textMain
                     )
                 }
@@ -275,6 +282,7 @@ fun CitaFormDialog(
                                     // Autocomplete results
                                     if (filteredClients.isNotEmpty() && selectedClient == null) {
                                         Spacer(modifier = Modifier.height(4.dp))
+                                        val shownClients = filteredClients.take(6)
                                         Card(
                                             shape = RoundedCornerShape(12.dp),
                                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -282,7 +290,7 @@ fun CitaFormDialog(
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
                                             Column {
-                                                filteredClients.take(3).forEach { cli ->
+                                                shownClients.forEachIndexed { index, cli ->
                                                     ListItem(
                                                         headlineContent = { Text(cli.fullName(), fontWeight = FontWeight.Bold) },
                                                         supportingContent = { Text(cli.celular, fontSize = 12.sp) },
@@ -292,7 +300,7 @@ fun CitaFormDialog(
                                                             searchClientQuery = cli.fullName()
                                                         }
                                                     )
-                                                    if (cli != filteredClients.take(3).last()) {
+                                                    if (index < shownClients.lastIndex) {
                                                         HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp))
                                                     }
                                                 }

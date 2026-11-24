@@ -25,9 +25,11 @@ class SaaSRepository {
     private var clientsListener: ListenerRegistration? = null
     private var appointmentsListener: ListenerRegistration? = null
     private var transactionsListener: ListenerRegistration? = null
+    private var cashClosesListener: ListenerRegistration? = null
     private var employeesListener: ListenerRegistration? = null
     private var servicesListener: ListenerRegistration? = null
     private var configListener: ListenerRegistration? = null
+    private var adminNegociosListener: ListenerRegistration? = null
 
     // Live Flow States
     private val _currentUserId = MutableStateFlow<String?>(null)
@@ -38,6 +40,27 @@ class SaaSRepository {
     private val _negocioInfo = MutableStateFlow<Negocio?>(null)
     val negocioInfo: StateFlow<Negocio?> = _negocioInfo.asStateFlow()
 
+    // --- Admin (review mode) state ---
+    // PENDING: not looked up yet; CHECKING: reading admins/{uid}; DONE: resolved.
+    private val _adminCheckState = MutableStateFlow(AdminCheckState.PENDING)
+    val adminCheckState: StateFlow<AdminCheckState> = _adminCheckState.asStateFlow()
+
+    private val _isAdmin = MutableStateFlow(false)
+    val isAdmin: StateFlow<Boolean> = _isAdmin.asStateFlow()
+
+    // Tenant being viewed. Null for admins until they pick a business (selector screen).
+    private val _activeNegocioId = MutableStateFlow<String?>(null)
+    val activeNegocioId: StateFlow<String?> = _activeNegocioId.asStateFlow()
+
+    private val _adminNegocios = MutableStateFlow<List<NegocioListItem>>(emptyList())
+    val adminNegocios: StateFlow<List<NegocioListItem>> = _adminNegocios.asStateFlow()
+
+    private val _adminNegociosLoading = MutableStateFlow(false)
+    val adminNegociosLoading: StateFlow<Boolean> = _adminNegociosLoading.asStateFlow()
+
+    private val _adminNegociosError = MutableStateFlow<String?>(null)
+    val adminNegociosError: StateFlow<String?> = _adminNegociosError.asStateFlow()
+
     private val _clientes = MutableStateFlow<List<Cliente>>(emptyList())
     val clientes: StateFlow<List<Cliente>> = _clientes.asStateFlow()
 
@@ -46,6 +69,9 @@ class SaaSRepository {
 
     private val _transacciones = MutableStateFlow<List<Transaccion>>(emptyList())
     val transacciones: StateFlow<List<Transaccion>> = _transacciones.asStateFlow()
+
+    private val _cierres = MutableStateFlow<List<CierreCaja>>(emptyList())
+    val cierres: StateFlow<List<CierreCaja>> = _cierres.asStateFlow()
 
     private val _empleados = MutableStateFlow<List<Empleado>>(emptyList())
     val empleados: StateFlow<List<Empleado>> = _empleados.asStateFlow()
@@ -92,19 +118,14 @@ class SaaSRepository {
             if (user != null) {
                 _currentUserId.value = user.uid
                 _currentUserEmail.value = user.email
-                setupRealtimeFirebaseListeners(user.uid)
+                // Route to owner mode or the admin business selector.
+                checkAdminAndRoute(user.uid)
             } else {
                 clearFirebaseListeners()
+                resetAdminState()
+                clearTenantData()
                 _currentUserId.value = null
                 _currentUserEmail.value = null
-                _negocioInfo.value = null
-                _clientes.value = emptyList()
-                _citas.value = emptyList()
-                _transacciones.value = emptyList()
-                _empleados.value = emptyList()
-                _servicios.value = emptyList()
-                _isLoadingData.value = true
-                _syncError.value = null
             }
         }
         authStateListener = listener
@@ -131,27 +152,151 @@ class SaaSRepository {
         firebaseAuth?.signOut()
     }
 
+    // --- ADMIN ROUTING & BUSINESS SELECTION ---
+    // Reads admins/{uid} (self-readable per rules). Missing doc or a failed read
+    // routes the session as a regular owner, so the app never gets stuck.
+    private var lastRoutedUid: String? = null
+
+    private fun checkAdminAndRoute(uid: String) {
+        // Auth state can re-emit for the same user; never drop an active selection.
+        if (lastRoutedUid == uid && _adminCheckState.value == AdminCheckState.DONE) return
+        lastRoutedUid = uid
+        _adminCheckState.value = AdminCheckState.CHECKING
+        _isAdmin.value = false
+        _activeNegocioId.value = null
+        detachAdminNegociosListener()
+
+        val adminDoc = firestore?.collection("admins")?.document(uid)
+        if (!isFirebaseEnabled || adminDoc == null) {
+            finishAdminCheck(uid, isAdmin = false)
+            return
+        }
+        adminDoc.get()
+            .addOnSuccessListener { snapshot -> finishAdminCheck(uid, isAdmin = snapshot.exists()) }
+            .addOnFailureListener { e ->
+                Log.w(tag, "Admin check failed, routing as owner", e)
+                finishAdminCheck(uid, isAdmin = false)
+            }
+    }
+
+    private fun finishAdminCheck(uid: String, isAdmin: Boolean) {
+        if (_currentUserId.value != uid) return // session changed while checking
+        _isAdmin.value = isAdmin
+        _adminCheckState.value = AdminCheckState.DONE
+        if (isAdmin) {
+            // Wait for an explicit selection: no tenant data is attached yet.
+            _activeNegocioId.value = null
+            attachAdminNegociosListener()
+        } else {
+            attachAdminNegociosAsOwner(uid)
+        }
+    }
+
+    private fun attachAdminNegociosAsOwner(uid: String) {
+        clearTenantData()
+        _activeNegocioId.value = uid
+        setupRealtimeFirebaseListeners(uid)
+    }
+
+    // Admin picks a business from the selector screen (never signs out to switch).
+    fun selectNegocio(negocioId: String) {
+        if (!_isAdmin.value || negocioId.isBlank()) return
+        clearFirebaseListeners()
+        clearTenantData()
+        _activeNegocioId.value = negocioId
+        setupRealtimeFirebaseListeners(negocioId)
+    }
+
+    // Back to the selector: detach everything but keep the session alive.
+    fun backToNegocioSelector() {
+        if (!_isAdmin.value) return
+        clearFirebaseListeners()
+        clearTenantData()
+        _activeNegocioId.value = null
+    }
+
+    private fun attachAdminNegociosListener() {
+        detachAdminNegociosListener()
+        _adminNegociosLoading.value = true
+        _adminNegociosError.value = null
+        adminNegociosListener = firestore?.collection("negocios")
+            ?.addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    Log.e(tag, "Error listing negocios", error)
+                    _adminNegociosError.value = "No se pudieron cargar los negocios. Revisá tu conexión."
+                    _adminNegociosLoading.value = false
+                    return@addSnapshotListener
+                }
+                val list = snapshot?.documents?.mapNotNull { doc ->
+                    val negocio = doc.toObject(Negocio::class.java) ?: return@mapNotNull null
+                    NegocioListItem(id = doc.id, negocio = negocio)
+                }.orEmpty()
+                _adminNegocios.value = list.sortedBy { it.negocio.nombreLocal.lowercase() }
+                _adminNegociosError.value = null
+                _adminNegociosLoading.value = false
+            }
+    }
+
+    private fun detachAdminNegociosListener() {
+        adminNegociosListener?.remove()
+        adminNegociosListener = null
+        _adminNegociosLoading.value = false
+    }
+
+    // Re-attach the selector list after a sync failure.
+    fun retryAdminNegocios() {
+        if (!_isAdmin.value) return
+        attachAdminNegociosListener()
+    }
+
+    private fun resetAdminState() {
+        detachAdminNegociosListener()
+        lastRoutedUid = null
+        _isAdmin.value = false
+        _adminCheckState.value = AdminCheckState.PENDING
+        _activeNegocioId.value = null
+        _adminNegocios.value = emptyList()
+        _adminNegociosError.value = null
+    }
+
+    private fun clearTenantData() {
+        _negocioInfo.value = null
+        _clientes.value = emptyList()
+        _citas.value = emptyList()
+        _transacciones.value = emptyList()
+        _cierres.value = emptyList()
+        _empleados.value = emptyList()
+        _servicios.value = emptyList()
+        _config.value = SaaSConfig()
+        _isLoadingData.value = true
+        _syncError.value = null
+    }
+
+    private fun activeNegocioIdOrThrow(): String =
+        _activeNegocioId.value ?: throw IllegalStateException("No hay negocio seleccionado")
+
     // Release listeners when the ViewModel is cleared.
     fun close() {
         authStateListener?.let { firebaseAuth?.removeAuthStateListener(it) }
         authStateListener = null
         clearFirebaseListeners()
+        detachAdminNegociosListener()
     }
 
     // Re-attach realtime listeners after a sync failure.
     fun retrySync() {
-        val uid = _currentUserId.value ?: return
+        val negocioId = _activeNegocioId.value ?: return
         _syncError.value = null
-        setupRealtimeFirebaseListeners(uid)
+        setupRealtimeFirebaseListeners(negocioId)
     }
 
     // --- REALTIME FIREBASE LISTENERS ---
-    private fun setupRealtimeFirebaseListeners(uid: String) {
+    private fun setupRealtimeFirebaseListeners(negocioId: String) {
         clearFirebaseListeners()
         _isLoadingData.value = true
 
         // 1. Negocio license status
-        licenseListener = firestore?.collection("negocios")?.document(uid)
+        licenseListener = firestore?.collection("negocios")?.document(negocioId)
             ?.addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.e(tag, "Error listening license", error)
@@ -161,40 +306,50 @@ class SaaSRepository {
                 if (snapshot?.exists() == true) {
                     val negocio = snapshot.toObject(Negocio::class.java)
                     _negocioInfo.value = negocio
-                } else {
-                    // Create if missing. License bootstrap is bounded by Firestore rules
-                    // (ACTIVO, max +35 days); extensions are admin-only.
+                } else if (negocioId == _currentUserId.value) {
+                    // Create if missing (owner bootstrap only; admins never create
+                    // tenants). License bootstrap is bounded by Firestore rules
+                    // (ACTIVO, max +35 days); extensions are admin-only via console.
                     val defaultNegocio = Negocio(
                         nombreLocal = "Mi Negocio",
                         dueno = _currentUserEmail.value ?: "Propietario",
                         estadoLicencia = "ACTIVO",
                         fechaVencimiento = Date(System.currentTimeMillis() + (30L * 24 * 60 * 60 * 1000)),
                     )
-                    firestore?.collection("negocios")?.document(uid)?.set(defaultNegocio)
+                    firestore?.collection("negocios")?.document(negocioId)?.set(defaultNegocio)
                         ?.addOnFailureListener { e ->
                             Log.e(tag, "Error creating negocio doc", e)
                             _syncError.value = "No se pudo inicializar tu negocio. Revisá tu conexión."
                         }
                     _negocioInfo.value = defaultNegocio
+                } else {
+                    // Admin reviewing a tenant whose root doc no longer exists:
+                    // drop the selection so the gate returns to the selector
+                    // instead of staying stuck on the license spinner.
+                    _negocioInfo.value = null
+                    _activeNegocioId.value = null
                 }
             }
 
         // 2. Clientes
-        clientsListener = firestore?.collection("negocios")?.document(uid)?.collection("clientes")
+        clientsListener = firestore?.collection("negocios")?.document(negocioId)?.collection("clientes")
             ?.addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.e(tag, "Error listening clientes", error)
                     _syncError.value = "No se pudieron sincronizar los clientes."
                     return@addSnapshotListener
                 }
-                val list = snapshot?.documents?.mapNotNull { it.toObject(Cliente::class.java)?.apply { id = it.id } } ?: emptyList()
+                val list = snapshot?.documents
+                    ?.mapNotNull { it.toObject(Cliente::class.java)?.apply { id = it.id } }
+                    ?.sortedBy { it.fullName().lowercase() }
+                    ?: emptyList()
                 _syncError.value = null
                 _isLoadingData.value = false
                 _clientes.value = list
             }
 
         // 3. Citas
-        appointmentsListener = firestore?.collection("negocios")?.document(uid)?.collection("citas")
+        appointmentsListener = firestore?.collection("negocios")?.document(negocioId)?.collection("citas")
             ?.addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.e(tag, "Error listening citas", error)
@@ -208,7 +363,7 @@ class SaaSRepository {
             }
 
         // 4. Historial Financiero
-        transactionsListener = firestore?.collection("negocios")?.document(uid)?.collection("historial")
+        transactionsListener = firestore?.collection("negocios")?.document(negocioId)?.collection("historial")
             ?.addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.e(tag, "Error listening historial", error)
@@ -221,8 +376,25 @@ class SaaSRepository {
                 _transacciones.value = list
             }
 
+        // 4b. Cierres de caja (un documento por día)
+        cashClosesListener = firestore?.collection("negocios")?.document(negocioId)?.collection("cierres")
+            ?.addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    Log.e(tag, "Error listening cierres", error)
+                    _syncError.value = "No se pudieron sincronizar los cierres de caja."
+                    return@addSnapshotListener
+                }
+                val list = snapshot?.documents
+                    ?.mapNotNull { it.toObject(CierreCaja::class.java)?.apply { id = it.id } }
+                    ?.sortedByDescending { it.fecha }
+                    ?: emptyList()
+                _syncError.value = null
+                _isLoadingData.value = false
+                _cierres.value = list
+            }
+
         // 5. Personal (Empleados)
-        employeesListener = firestore?.collection("negocios")?.document(uid)?.collection("personal")
+        employeesListener = firestore?.collection("negocios")?.document(negocioId)?.collection("personal")
             ?.addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.e(tag, "Error listening personal", error)
@@ -236,7 +408,7 @@ class SaaSRepository {
             }
 
         // 5b. Servicios
-        servicesListener = firestore?.collection("negocios")?.document(uid)?.collection("servicios")
+        servicesListener = firestore?.collection("negocios")?.document(negocioId)?.collection("servicios")
             ?.addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.e(tag, "Error listening servicios", error)
@@ -250,7 +422,7 @@ class SaaSRepository {
             }
 
         // 6. Configurations
-        configListener = firestore?.collection("negocios")?.document(uid)?.collection("configuracion")?.document("notificaciones")
+        configListener = firestore?.collection("negocios")?.document(negocioId)?.collection("configuracion")?.document("notificaciones")
             ?.addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     Log.e(tag, "Error listening config", error)
@@ -259,6 +431,13 @@ class SaaSRepository {
                 }
                 if (snapshot?.exists() == true) {
                     snapshot.toObject(SaaSConfig::class.java)?.let { configObj ->
+                        // Configs created before the cash-close feature don't have
+                        // cashMethods. Default to the method literally called
+                        // "Efectivo" so the first close is not left without cash.
+                        if (!snapshot.contains("cashMethods")) {
+                            configObj.cashMethods = configObj.paymentMethods
+                                .filter { it.equals("Efectivo", ignoreCase = true) }
+                        }
                         _syncError.value = null
                         _isLoadingData.value = false
                         _config.value = configObj
@@ -266,7 +445,7 @@ class SaaSRepository {
                 } else {
                     // Create default
                     val defaultCfg = SaaSConfig()
-                    firestore?.collection("negocios")?.document(uid)?.collection("configuracion")?.document("notificaciones")?.set(defaultCfg)
+                    firestore?.collection("negocios")?.document(negocioId)?.collection("configuracion")?.document("notificaciones")?.set(defaultCfg)
                         ?.addOnFailureListener { e ->
                             Log.e(tag, "Error creating default config", e)
                         }
@@ -282,6 +461,7 @@ class SaaSRepository {
         clientsListener?.remove()
         appointmentsListener?.remove()
         transactionsListener?.remove()
+        cashClosesListener?.remove()
         employeesListener?.remove()
         servicesListener?.remove()
         configListener?.remove()
@@ -289,20 +469,21 @@ class SaaSRepository {
         clientsListener = null
         appointmentsListener = null
         transactionsListener = null
+        cashClosesListener = null
         employeesListener = null
         servicesListener = null
         configListener = null
     }
 
-    private fun negociosRef(uid: String) =
-        firestore?.collection("negocios")?.document(uid)
+    private fun negociosRef(negocioId: String) =
+        firestore?.collection("negocios")?.document(negocioId)
             ?: throw IllegalStateException("Firestore no disponible")
 
     // --- OPERATIONS (SUSPEND: throw on failure so the UI never reports fake success) ---
 
     suspend fun forceRefreshLicense() {
-        val uid = _currentUserId.value ?: return
-        val doc = negociosRef(uid).get().await()
+        val negocioId = _activeNegocioId.value ?: return
+        val doc = negociosRef(negocioId).get().await()
         if (doc.exists()) {
             _negocioInfo.value = doc.toObject(Negocio::class.java)
         }
@@ -310,98 +491,131 @@ class SaaSRepository {
 
     // CLIENTES
     suspend fun addCliente(cliente: Cliente): String {
-        val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
-        val docRef = negociosRef(uid).collection("clientes").document()
+        val negocioId = activeNegocioIdOrThrow()
+        val docRef = negociosRef(negocioId).collection("clientes").document()
         val toSave = cliente.copy(id = docRef.id)
         docRef.set(toSave).await()
+        // Optimistic local insert so the UI reflects the new client immediately,
+        // without waiting for the realtime listener to (re)deliver the snapshot.
+        upsertClienteLocal(toSave)
         return docRef.id
     }
 
+    // Idempotent: ignores the client if the listener already delivered it.
+    private fun upsertClienteLocal(cliente: Cliente) {
+        if (_clientes.value.none { it.id == cliente.id }) {
+            _clientes.value = (_clientes.value + cliente).sortedBy { it.fullName().lowercase() }
+        }
+    }
+
     suspend fun updateCliente(cliente: Cliente) {
-        val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
-        negociosRef(uid).collection("clientes").document(cliente.id).set(cliente).await()
+        val negocioId = activeNegocioIdOrThrow()
+        negociosRef(negocioId).collection("clientes").document(cliente.id).set(cliente).await()
     }
 
     suspend fun deleteCliente(clienteId: String) {
-        val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
-        negociosRef(uid).collection("clientes").document(clienteId).delete().await()
+        val negocioId = activeNegocioIdOrThrow()
+        negociosRef(negocioId).collection("clientes").document(clienteId).delete().await()
     }
 
     // CITAS
     suspend fun addCita(cita: Cita): String {
-        val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
+        val negocioId = activeNegocioIdOrThrow()
         val uniqueId = UUID.randomUUID().toString()
         val toSave = cita.copy(id = uniqueId, timestamp = System.currentTimeMillis())
-        negociosRef(uid).collection("citas").document(uniqueId).set(toSave).await()
+        negociosRef(negocioId).collection("citas").document(uniqueId).set(toSave).await()
         return uniqueId
     }
 
     suspend fun updateCita(cita: Cita) {
-        val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
-        negociosRef(uid).collection("citas").document(cita.id).set(cita).await()
+        val negocioId = activeNegocioIdOrThrow()
+        negociosRef(negocioId).collection("citas").document(cita.id).set(cita).await()
     }
 
     suspend fun deleteCita(citaId: String) {
-        val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
-        negociosRef(uid).collection("citas").document(citaId).delete().await()
+        val negocioId = activeNegocioIdOrThrow()
+        negociosRef(negocioId).collection("citas").document(citaId).delete().await()
     }
 
     // TRANSACCIONES
     suspend fun addTransaccion(transaccion: Transaccion): String {
-        val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
+        val negocioId = activeNegocioIdOrThrow()
         val ts = if (transaccion.timestamp == 0L) System.currentTimeMillis() else transaccion.timestamp
-        val docRef = negociosRef(uid).collection("historial").document()
+        val docRef = negociosRef(negocioId).collection("historial").document()
         val toSave = transaccion.copy(id = docRef.id, timestamp = ts)
         docRef.set(toSave).await()
         return docRef.id
     }
 
     suspend fun deleteTransaccion(id: String) {
-        val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
-        negociosRef(uid).collection("historial").document(id).delete().await()
+        val negocioId = activeNegocioIdOrThrow()
+        negociosRef(negocioId).collection("historial").document(id).delete().await()
+    }
+
+    // CIERRES DE CAJA (document id = fecha yyyy-MM-dd)
+    suspend fun saveCierre(cierre: CierreCaja) {
+        val negocioId = activeNegocioIdOrThrow()
+        val toSave = cierre.copy(id = cierre.fecha)
+        negociosRef(negocioId).collection("cierres").document(cierre.fecha).set(toSave).await()
+        _cierres.value = (_cierres.value.filterNot { it.fecha == cierre.fecha } + toSave)
+            .sortedByDescending { it.fecha }
+    }
+
+    suspend fun deleteCierre(fecha: String) {
+        val negocioId = activeNegocioIdOrThrow()
+        negociosRef(negocioId).collection("cierres").document(fecha).delete().await()
+        _cierres.value = _cierres.value.filterNot { it.fecha == fecha }
     }
 
     // EMPLEADOS
     suspend fun addEmpleado(empleado: Empleado): String {
-        val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
-        val docRef = negociosRef(uid).collection("personal").document()
+        val negocioId = activeNegocioIdOrThrow()
+        val docRef = negociosRef(negocioId).collection("personal").document()
         val toSave = empleado.copy(id = docRef.id)
         docRef.set(toSave).await()
         return docRef.id
     }
 
     suspend fun updateEmpleado(empleado: Empleado) {
-        val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
-        negociosRef(uid).collection("personal").document(empleado.id).set(empleado).await()
+        val negocioId = activeNegocioIdOrThrow()
+        negociosRef(negocioId).collection("personal").document(empleado.id).set(empleado).await()
     }
 
     suspend fun deleteEmpleado(empleadoId: String) {
-        val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
-        negociosRef(uid).collection("personal").document(empleadoId).delete().await()
+        val negocioId = activeNegocioIdOrThrow()
+        negociosRef(negocioId).collection("personal").document(empleadoId).delete().await()
     }
 
     // SERVICIOS
     suspend fun addServicio(servicio: Servicio): String {
-        val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
-        val docRef = negociosRef(uid).collection("servicios").document()
+        val negocioId = activeNegocioIdOrThrow()
+        val docRef = negociosRef(negocioId).collection("servicios").document()
         val toSave = servicio.copy(id = docRef.id)
         docRef.set(toSave).await()
         return docRef.id
     }
 
     suspend fun updateServicio(servicio: Servicio) {
-        val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
-        negociosRef(uid).collection("servicios").document(servicio.id).set(servicio).await()
+        val negocioId = activeNegocioIdOrThrow()
+        negociosRef(negocioId).collection("servicios").document(servicio.id).set(servicio).await()
     }
 
     suspend fun deleteServicio(servicioId: String) {
-        val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
-        negociosRef(uid).collection("servicios").document(servicioId).delete().await()
+        val negocioId = activeNegocioIdOrThrow()
+        negociosRef(negocioId).collection("servicios").document(servicioId).delete().await()
     }
 
     // CONFIGURACION
     suspend fun updateConfig(configObj: SaaSConfig) {
-        val uid = _currentUserId.value ?: throw IllegalStateException("No hay sesión activa")
-        negociosRef(uid).collection("configuracion").document("notificaciones").set(configObj).await()
+        val negocioId = activeNegocioIdOrThrow()
+        negociosRef(negocioId).collection("configuracion").document("notificaciones").set(configObj).await()
     }
+}
+
+// Resolves whether the signed-in account is an admin (business selector screen)
+// or a regular owner (direct access to their own tenant).
+enum class AdminCheckState {
+    PENDING,
+    CHECKING,
+    DONE,
 }

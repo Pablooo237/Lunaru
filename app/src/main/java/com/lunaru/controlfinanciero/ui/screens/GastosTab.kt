@@ -33,8 +33,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.lunaru.controlfinanciero.data.*
+import com.lunaru.controlfinanciero.ui.components.ConfirmDeleteDialog
+import com.lunaru.controlfinanciero.ui.components.EmptyState
+import com.lunaru.controlfinanciero.ui.components.ListRow
+import com.lunaru.controlfinanciero.ui.components.SectionHeader
 import com.lunaru.controlfinanciero.ui.components.appTextFieldColors
+import com.lunaru.controlfinanciero.ui.theme.AppTheme
 import com.lunaru.controlfinanciero.viewmodel.SaaSViewModel
+import com.lunaru.controlfinanciero.ui.components.AppDialog
+import com.lunaru.controlfinanciero.ui.components.ShimmerList
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.*
@@ -44,6 +51,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 @Composable
 fun GastosTabContent(viewModel: SaaSViewModel) {
     val localConfig by viewModel.config.collectAsState()
+    val isLoadingData by viewModel.isLoadingData.collectAsState()
+    val isAdmin by viewModel.isAdmin.collectAsState()
     val categories = localConfig.expenseCategories
 
     var showAddDialog by remember { mutableStateOf(false) }
@@ -55,72 +64,56 @@ fun GastosTabContent(viewModel: SaaSViewModel) {
     val borderColor = MaterialTheme.colorScheme.outlineVariant
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("Categorías de Gastos", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = mainTextColor)
-            Button(
-                onClick = {
-                    newCategory = ""
-                    showAddDialog = true
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Icon(Icons.Default.Add, "Agregar")
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Nuevo")
-            }
-        }
+        SectionHeader(
+            title = "Categorías de Gastos",
+            subtitle = "Total: ${categories.size}",
+            actionLabel = if (isAdmin) null else "Nuevo",
+            onAction = {
+                newCategory = ""
+                showAddDialog = true
+            },
+        )
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(AppTheme.dimens.itemSpacing))
 
         if (categories.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("No hay categorías de gastos configuradas.", color = secondaryTextColor)
+            if (isLoadingData) {
+                ShimmerList()
+            } else {
+                EmptyState(
+                    icon = Icons.Outlined.Category,
+                    message = "No hay categorías de gastos configuradas.",
+                )
             }
         } else {
             LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(AppTheme.dimens.itemSpacing),
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(categories) { cat ->
-                    Card(
-                        shape = RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, borderColor),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(cat, fontWeight = FontWeight.Bold, color = mainTextColor)
-                            if (cat != "Personal") {
-                                IconButton(onClick = { categoryToDelete = cat }) {
-                                    Icon(Icons.Default.Delete, "Eliminar", tint = MaterialTheme.colorScheme.error)
-                                }
-                            } else {
-                                // Optional: show a lock icon or nothing to indicate it's protected
+                    ListRow(
+                        modifier = Modifier.animateItem(),
+                        title = cat,
+                        trailing = {
+                            if (cat == "Personal") {
                                 Icon(
                                     imageVector = Icons.Default.Lock,
                                     contentDescription = "Protegido",
-                                    tint = secondaryTextColor.copy(alpha = 0.5f),
-                                    modifier = Modifier.padding(12.dp).size(18.dp)
+                                    tint = secondaryTextColor.copy(alpha = 0.6f),
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
-                        }
-                    }
+                        },
+                        onDelete = if (cat != "Personal") ({ categoryToDelete = cat }) else null,
+                        readOnly = isAdmin,
+                    )
                 }
             }
         }
     }
 
     if (showAddDialog) {
-        Dialog(onDismissRequest = { showAddDialog = false }) {
+        AppDialog(onDismissRequest = { showAddDialog = false }) {
             Card(
                 shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -170,25 +163,16 @@ fun GastosTabContent(viewModel: SaaSViewModel) {
     }
 
     if (categoryToDelete != null) {
-        AlertDialog(
-            onDismissRequest = { categoryToDelete = null },
-            title = { Text("Confirmar Eliminación") },
-            text = { Text("¿Deseas eliminar la categoría de gasto ${categoryToDelete}?") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (categoryToDelete != "Personal") {
-                            val newList = categories.filter { it != categoryToDelete }
-                            viewModel.saveConfig(localConfig.corteHour, localConfig.nightNotifyHour, localConfig.hoursAhead, localConfig.whatsappTemplate, localConfig.paymentMethods, newList)
-                        }
-                        categoryToDelete = null
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFEF4444))
-                ) { Text("Eliminar") }
+        ConfirmDeleteDialog(
+            message = "¿Deseas eliminar la categoría de gasto $categoryToDelete?",
+            onConfirm = {
+                if (categoryToDelete != "Personal") {
+                    val newList = categories.filter { it != categoryToDelete }
+                    viewModel.saveConfig(localConfig.corteHour, localConfig.nightNotifyHour, localConfig.hoursAhead, localConfig.whatsappTemplate, localConfig.paymentMethods, newList)
+                }
+                categoryToDelete = null
             },
-            dismissButton = {
-                TextButton(onClick = { categoryToDelete = null }) { Text("Cancelar") }
-            }
+            onDismiss = { categoryToDelete = null }
         )
     }
 }

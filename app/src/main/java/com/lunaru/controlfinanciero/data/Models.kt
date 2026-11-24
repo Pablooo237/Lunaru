@@ -13,6 +13,12 @@ data class Negocio(
     @get:PropertyName("fecha_vencimiento") @set:PropertyName("fecha_vencimiento") var fechaVencimiento: Date = Date(),
 )
 
+// Admin business picker: the Firestore document id is the owner's uid (tenant root).
+data class NegocioListItem(
+    val id: String = "",
+    val negocio: Negocio = Negocio(),
+)
+
 data class Cliente(
     var id: String = "",
     var nombre: String = "",
@@ -66,7 +72,35 @@ data class SaaSConfig(
     var hoursAhead: Int = 2, // Anticipation hours
     var whatsappTemplate: String = "Hola! Te recordamos que tienes una cita en {nombre_del_local} el día {fecha_cita} a la hora {hora_cita}. Te esperamos!",
     var paymentMethods: List<String> = listOf("Efectivo", "De Una", "Transferencia", "Tarjeta de Crédito"),
-    var expenseCategories: List<String> = listOf("Servicios", "Alquiler", "Suministros", "Personal", "Otros")
+    var expenseCategories: List<String> = listOf("Servicios", "Alquiler", "Suministros", "Personal", "Otros"),
+    // Métodos que se cuentan físicamente en el arqueo de caja. El resto
+    // (transferencias, tarjetas) solo se muestra como referencia.
+    var cashMethods: List<String> = listOf("Efectivo"),
+)
+
+/**
+ * Cierre diario de caja. El id del documento en Firestore es la fecha
+ * (`yyyy-MM-dd`), por lo que solo puede existir un cierre por día.
+ *
+ * Se guarda un resumen congelado del día para conservar lo que se contó,
+ * aunque después se agreguen o borren movimientos. La app compara esos
+ * totales contra el historial para detectar cierres desactualizados.
+ */
+data class CierreCaja(
+    var id: String = "",
+    var fecha: String = "", // yyyy-MM-dd
+    var saldoInicial: Double = 0.0,
+    var totalIngresos: Double = 0.0,
+    var totalEgresos: Double = 0.0,
+    var efectivoIngresos: Double = 0.0,
+    var efectivoEgresos: Double = 0.0,
+    var esperado: Double = 0.0,
+    var contado: Double = 0.0,
+    var diferencia: Double = 0.0,
+    var cantidadMovimientos: Int = 0,
+    var notas: String = "",
+    var cerradoEn: Long = 0L,
+    var actualizadoEn: Long = 0L,
 )
 
 data class Servicio(

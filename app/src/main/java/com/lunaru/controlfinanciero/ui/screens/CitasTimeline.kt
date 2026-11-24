@@ -50,6 +50,7 @@ import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.*
+import com.lunaru.controlfinanciero.ui.theme.AppTheme
 
 @Composable
 fun AppointmentCard(
@@ -63,7 +64,8 @@ fun AppointmentCard(
     negocio: Negocio?,
     context: android.content.Context,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    readOnly: Boolean = false,
 ) {
     Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
         Card(
@@ -80,54 +82,62 @@ fun AppointmentCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.AccessTime,
-                            contentDescription = "Hora",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "${appointment.hora} (${appointment.duracion} min)",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-
-                    // Action bar icons (Delete, Edit)
-                    Row {
-                        IconButton(onClick = onEdit) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = RoundedCornerShape(AppTheme.dimens.chipRadius)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
                             Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = "Editar Cita",
-                                tint = secondaryTextColor,
-                                modifier = Modifier.size(20.dp)
+                                imageVector = Icons.Default.AccessTime,
+                                contentDescription = "Hora",
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "${appointment.hora} (${appointment.duracion} min)",
+                                style = AppTheme.typography.amountSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                         }
-                        IconButton(onClick = onDelete) {
-                            Icon(
-                                imageVector = Icons.Default.Delete,
-                                contentDescription = "Eliminar Cita",
-                                tint = Color(0xFFEF4444),
-                                modifier = Modifier.size(20.dp)
-                            )
+                    }
+
+                    // Action bar icons (Delete, Edit) — hidden in admin review mode
+                    if (!readOnly) {
+                        Row {
+                            IconButton(onClick = onEdit) {
+                                Icon(
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = "Editar Cita",
+                                    tint = secondaryTextColor,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            IconButton(onClick = onDelete) {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = "Eliminar Cita",
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
                 }
 
                 Text(
                     text = appointment.clienteNombre,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
+                    style = AppTheme.typography.cardTitle,
                     color = mainTextColor,
-                    modifier = Modifier.padding(top = 4.dp)
+                    modifier = Modifier.padding(top = 10.dp)
                 )
 
                 Text(
                     text = "Servicio: ${appointment.servicio}",
-                    fontSize = 13.sp,
+                    style = AppTheme.typography.meta,
                     color = secondaryTextColor,
                     modifier = Modifier.padding(top = 2.dp)
                 )
@@ -135,7 +145,7 @@ fun AppointmentCard(
                 if (appointment.clienteCelular.isNotBlank()) {
                     Text(
                         text = "Celular: ${appointment.clienteCelular}",
-                        fontSize = 13.sp,
+                        style = AppTheme.typography.meta,
                         color = secondaryTextColor,
                         modifier = Modifier.padding(top = 2.dp)
                     )
@@ -161,8 +171,7 @@ fun AppointmentCard(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "Atendido por: ${appointment.empleadoNombre}",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
+                                style = AppTheme.typography.badge,
                                 color = empColor
                             )
                         }
@@ -197,8 +206,9 @@ fun AppointmentCard(
                         }
                         context.startActivity(intent)
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22C55E)),
-                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = AppTheme.colors.whatsapp),
+                    shape = RoundedCornerShape(AppTheme.dimens.chipRadius),
+                    contentPadding = PaddingValues(vertical = 12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(
@@ -206,7 +216,7 @@ fun AppointmentCard(
                         contentDescription = "WhatsApp"
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Enviar Recordatorio WhatsApp", fontWeight = FontWeight.Bold)
+                    Text("Enviar Recordatorio WhatsApp", style = AppTheme.typography.buttonLabel, color = Color.White)
                 }
             }
         }
@@ -278,7 +288,8 @@ fun DayTimelineView(
     employees: List<Empleado>,
     onDateSelected: (String) -> Unit,
     onEdit: (Cita) -> Unit,
-    onDelete: (Cita) -> Unit
+    onDelete: (Cita) -> Unit,
+    readOnly: Boolean = false,
 ) {
     val sdfDate = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()) }
     val hours = (7..22).toList() // From 7 AM to 10 PM
@@ -413,9 +424,15 @@ fun DayTimelineView(
                             .offset(x = xOffset, y = topOffset.dp)
                             .height(height.dp)
                             .width(cardWidth)
-                            .combinedClickable(
-                                onClick = { onEdit(cita) },
-                                onLongClick = { onDelete(cita) }
+                            .then(
+                                if (readOnly) {
+                                    Modifier
+                                } else {
+                                    Modifier.combinedClickable(
+                                        onClick = { onEdit(cita) },
+                                        onLongClick = { onDelete(cita) }
+                                    )
+                                }
                             ),
                         colors = CardDefaults.cardColors(
                             containerColor = empColor.copy(alpha = 0.2f)

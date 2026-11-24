@@ -57,27 +57,32 @@ service cloud.firestore {
           && data.fecha_vencimiento >= request.time;
       }
 
-      // Owners can never alter license fields; only admins can.
+      // Owners can never alter license fields; admins only do it from the console.
       function licenseImmutable(data) {
         return data.estado_licencia == resource.data.estado_licencia
           && data.fecha_vencimiento == resource.data.fecha_vencimiento;
       }
 
-      allow read: if isOwnerOrAdmin(negocioId);
+      // get: single-document reads (owner license listener / admin inspection).
+      // list: only admins can enumerate all tenants (business picker screen).
+      allow get: if isOwnerOrAdmin(negocioId);
+      allow list: if isAdmin();
 
       allow create: if isOwner(negocioId)
         && negocioShape(request.resource.data)
         && licenseValidOnCreate(request.resource.data);
 
-      allow update: if isAdmin()
-        || (isOwner(negocioId)
-            && negocioShape(request.resource.data)
-            && licenseImmutable(request.resource.data));
+      // License fields are owner-immutable; even admins only change them from
+      // the console / Admin SDK (review mode is read-only for clients).
+      allow update: if isOwner(negocioId)
+        && negocioShape(request.resource.data)
+        && licenseImmutable(request.resource.data);
 
-      // Tenant roots are only removed by admins (console/Admin SDK).
-      allow delete: if isAdmin();
+      // Tenant roots are only removed from the console / Admin SDK.
+      allow delete: if false;
 
-      // --- Subcollections: owner or admin, active license, validated shapes ---
+      // --- Subcollections: readable by owner or admin, writable only by the owner
+      //     (admin review mode is read-only), active license, validated shapes ---
 
       match /clientes/{clienteId} {
         function valid(data) {
@@ -86,10 +91,10 @@ service cloud.firestore {
             && data.celular is string && data.celular.size() <= 30;
         }
         allow read: if isOwnerOrAdmin(negocioId);
-        allow create, update: if isOwnerOrAdmin(negocioId)
+        allow create, update: if isOwner(negocioId)
           && licenseAllowsWrites(negocioId)
           && valid(request.resource.data);
-        allow delete: if isOwnerOrAdmin(negocioId)
+        allow delete: if isOwner(negocioId)
           && licenseAllowsWrites(negocioId);
       }
 
@@ -105,10 +110,10 @@ service cloud.firestore {
             && data.timestamp is int && data.timestamp >= 0;
         }
         allow read: if isOwnerOrAdmin(negocioId);
-        allow create, update: if isOwnerOrAdmin(negocioId)
+        allow create, update: if isOwner(negocioId)
           && licenseAllowsWrites(negocioId)
           && valid(request.resource.data);
-        allow delete: if isOwnerOrAdmin(negocioId)
+        allow delete: if isOwner(negocioId)
           && licenseAllowsWrites(negocioId);
       }
 
@@ -120,15 +125,42 @@ service cloud.firestore {
             && data.monto is number && data.monto >= 0 && data.monto <= 1000000000
             && data.extra is number && data.extra >= 0 && data.extra <= 1000000000
             && data.empleado is string && data.empleado.size() <= 160
-            && data.metodoPago is string && data.metodoPago.size() <= 100
+            && data.metodoPago is string && data.metodoPago.size() > 0 && data.metodoPago.size() <= 100
             && data.nota is string && data.nota.size() <= 1000
             && data.timestamp is int && data.timestamp >= 0;
         }
         allow read: if isOwnerOrAdmin(negocioId);
-        allow create, update: if isOwnerOrAdmin(negocioId)
+        allow create, update: if isOwner(negocioId)
           && licenseAllowsWrites(negocioId)
           && valid(request.resource.data);
-        allow delete: if isOwnerOrAdmin(negocioId)
+        allow delete: if isOwner(negocioId)
+          && licenseAllowsWrites(negocioId);
+      }
+
+      match /cierres/{cierreId} {
+        function valid(data) {
+          return data.id is string && data.id == cierreId
+            && data.fecha is string && data.fecha.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+            && data.fecha == cierreId
+            && data.saldoInicial is number && data.saldoInicial >= 0 && data.saldoInicial <= 1000000000
+            && data.totalIngresos is number && data.totalIngresos >= 0 && data.totalIngresos <= 1000000000
+            && data.totalEgresos is number && data.totalEgresos >= 0 && data.totalEgresos <= 1000000000
+            && data.efectivoIngresos is number && data.efectivoIngresos >= 0 && data.efectivoIngresos <= 1000000000
+            && data.efectivoEgresos is number && data.efectivoEgresos >= 0 && data.efectivoEgresos <= 1000000000
+            && data.esperado is number && data.esperado >= -1000000000 && data.esperado <= 1000000000
+            && data.contado is number && data.contado >= 0 && data.contado <= 1000000000
+            && data.diferencia is number && data.diferencia >= -1000000000 && data.diferencia <= 1000000000
+            && data.cantidadMovimientos is int && data.cantidadMovimientos >= 0 && data.cantidadMovimientos <= 1000000
+            && data.notas is string && data.notas.size() <= 1000
+            && data.cerradoEn is int && data.cerradoEn > 0
+            && data.actualizadoEn is int && data.actualizadoEn > 0;
+        }
+        // Un cierre por día: el id del documento es la fecha.
+        allow read: if isOwnerOrAdmin(negocioId);
+        allow create, update: if isOwner(negocioId)
+          && licenseAllowsWrites(negocioId)
+          && valid(request.resource.data);
+        allow delete: if isOwner(negocioId)
           && licenseAllowsWrites(negocioId);
       }
 
@@ -141,10 +173,10 @@ service cloud.firestore {
             && data.color is string && data.color.size() <= 16;
         }
         allow read: if isOwnerOrAdmin(negocioId);
-        allow create, update: if isOwnerOrAdmin(negocioId)
+        allow create, update: if isOwner(negocioId)
           && licenseAllowsWrites(negocioId)
           && valid(request.resource.data);
-        allow delete: if isOwnerOrAdmin(negocioId)
+        allow delete: if isOwner(negocioId)
           && licenseAllowsWrites(negocioId);
       }
 
@@ -156,10 +188,10 @@ service cloud.firestore {
             && data.esExtra is bool;
         }
         allow read: if isOwnerOrAdmin(negocioId);
-        allow create, update: if isOwnerOrAdmin(negocioId)
+        allow create, update: if isOwner(negocioId)
           && licenseAllowsWrites(negocioId)
           && valid(request.resource.data);
-        allow delete: if isOwnerOrAdmin(negocioId)
+        allow delete: if isOwner(negocioId)
           && licenseAllowsWrites(negocioId);
       }
 
@@ -170,13 +202,15 @@ service cloud.firestore {
             && data.hoursAhead is int && data.hoursAhead >= 0 && data.hoursAhead <= 48
             && data.whatsappTemplate is string && data.whatsappTemplate.size() <= 2000
             && data.paymentMethods is list && data.paymentMethods.size() <= 50
-            && data.expenseCategories is list && data.expenseCategories.size() <= 50;
+            && data.expenseCategories is list && data.expenseCategories.size() <= 50
+            && (!data.keys().hasAny(['cashMethods'])
+              || (data.cashMethods is list && data.cashMethods.size() <= 50));
         }
         allow read: if isOwnerOrAdmin(negocioId);
-        allow create, update: if isOwnerOrAdmin(negocioId)
+        allow create, update: if isOwner(negocioId)
           && licenseAllowsWrites(negocioId)
           && valid(request.resource.data);
-        allow delete: if isOwnerOrAdmin(negocioId)
+        allow delete: if isOwner(negocioId)
           && licenseAllowsWrites(negocioId);
       }
     }

@@ -1,23 +1,40 @@
 package com.lunaru.controlfinanciero
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModelProvider
+import com.lunaru.controlfinanciero.ui.components.ForceUpdateDialog
 import com.lunaru.controlfinanciero.ui.screens.MainContainer
 import com.lunaru.controlfinanciero.ui.theme.MyApplicationTheme
+import com.lunaru.controlfinanciero.update.UpdateViewModel
 import com.lunaru.controlfinanciero.viewmodel.SaaSViewModel
 
 class MainActivity : ComponentActivity() {
-    
+
+    private val updateViewModel: UpdateViewModel by lazy {
+        ViewModelProvider(this)[UpdateViewModel::class.java]
+    }
+
+    // Launched when we send the user to grant "install unknown apps".
+    private val installPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) {
+        updateViewModel.onPermissionResult()
+    }
+
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { isGranted: Boolean ->
@@ -40,9 +57,28 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val themeMode by viewModel.themeMode.collectAsState()
-            
+            val updateState by updateViewModel.state.collectAsState()
+
+            LaunchedEffect(Unit) { updateViewModel.checkForUpdate() }
+
             MyApplicationTheme(themeMode = themeMode) {
                 MainContainer(viewModel = viewModel)
+
+                if (updateState.shouldBlock) {
+                    ForceUpdateDialog(
+                        state = updateState,
+                        onUpdateClick = { updateViewModel.startUpdate() },
+                        onPermissionClick = {
+                            installPermissionLauncher.launch(
+                                Intent(
+                                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:$packageName"),
+                                ),
+                            )
+                        },
+                        onRetryClick = { updateViewModel.retry() },
+                    )
+                }
             }
         }
 

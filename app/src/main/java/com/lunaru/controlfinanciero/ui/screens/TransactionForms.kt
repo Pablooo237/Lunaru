@@ -22,10 +22,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -37,6 +37,7 @@ import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.*
+import com.lunaru.controlfinanciero.ui.theme.AppTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -108,7 +109,6 @@ fun IncomeFormContent(
     var employeeExpanded by remember { mutableStateOf(value = false) }
     var paymentExpanded by remember { mutableStateOf(value = false) }
 
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedTextColor = MaterialTheme.colorScheme.onSurface,
         unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
@@ -125,9 +125,8 @@ fun IncomeFormContent(
 
     Text(
         text = "Registrar un Ingreso (Venta de Servicio)",
-        fontSize = 15.sp,
-        fontWeight = FontWeight.Bold,
-        color = if (isDark) Color.White else Color(0xFF1E293B),
+        style = AppTheme.typography.sectionTitle,
+        color = MaterialTheme.colorScheme.onSurface,
         modifier = modifier.padding(bottom = 12.dp),
     )
 
@@ -384,7 +383,7 @@ fun IncomeFormContent(
 
     Spacer(modifier = Modifier.height(12.dp))
 
-    // Method Payment Selector
+    // Method Payment Selector (mandatory: never save an income without it)
     ExposedDropdownMenuBox(
         expanded = paymentExpanded,
         onExpandedChange = { paymentExpanded = !paymentExpanded },
@@ -394,7 +393,22 @@ fun IncomeFormContent(
             readOnly = true,
             value = selectedPayment,
             onValueChange = {},
-            label = { Text("Método de Pago") },
+            label = { Text("Método de Pago *") },
+            isError = showError && selectedPayment.isBlank(),
+            supportingText = when {
+                paymentMethods.isEmpty() -> {
+                    {
+                        Text(
+                            "No hay métodos de pago. Cargalos en Gestión ▸ Pagos",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                showError && selectedPayment.isBlank() -> {
+                    { Text("El método de pago es obligatorio", color = MaterialTheme.colorScheme.error) }
+                }
+                else -> null
+            },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = paymentExpanded) },
             colors = fieldColors,
             modifier = Modifier
@@ -407,12 +421,21 @@ fun IncomeFormContent(
             expanded = paymentExpanded,
             onDismissRequest = { paymentExpanded = false },
         ) {
+            if (paymentMethods.isEmpty()) {
+                Text(
+                    text = "Sin métodos de pago disponibles",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                )
+            }
             paymentMethods.forEach { met ->
                 DropdownMenuItem(
                     text = { Text(met) },
                     onClick = {
                         selectedPayment = met
                         paymentExpanded = false
+                        showError = false
                     },
                 )
             }
@@ -438,7 +461,7 @@ fun IncomeFormContent(
 
     // Total Breakdown Screen Panel
     Surface(
-        color = if (isDark) Color(0xFF064E3B) else Color(0xFFF0FDF4),
+        color = AppTheme.colors.positiveContainer,
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -448,7 +471,7 @@ fun IncomeFormContent(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column {
-                Text(text = "Desglose Total:", fontSize = 11.sp, color = if (isDark) Color(0xFF6EE7B7) else Color(0xFF15803D))
+                Text(text = "Desglose Total:", fontSize = 11.sp, color = AppTheme.colors.onPositiveContainer)
                 val extraText = if ((extraServiceMonto > 0) && (manualExtraVal > 0)) {
                     "${formatCurrency.format(extraServiceMonto)} + ${formatCurrency.format(manualExtraVal)}"
                 } else if (extraServiceMonto > 0) {
@@ -460,13 +483,13 @@ fun IncomeFormContent(
                 Text(
                     text = "Servicio (${formatCurrency.format(serviceMontoVal)}) + Extra ($extraText)",
                     fontSize = 11.sp,
-                    color = if (isDark) Color(0xFFA7F3D0) else Color(0xFF16A34A),
+                    color = AppTheme.colors.onPositiveContainer,
                 )
                 Text(
                     text = "Método: ${selectedPayment.ifBlank { "No seleccionado" }}",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (isDark) Color(0xFFA7F3D0) else Color(0xFF15803D),
+                    color = AppTheme.colors.onPositiveContainer,
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
@@ -474,7 +497,7 @@ fun IncomeFormContent(
                 text = formatCurrency.format(totalVal),
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (isDark) Color(0xFF6EE7B7) else Color(0xFF16A34A),
+                color = AppTheme.colors.onPositiveContainer,
             )
         }
     }
@@ -483,7 +506,7 @@ fun IncomeFormContent(
 
     Button(
         onClick = {
-            if ((serviceMontoVal > 0) && selectedServices.isNotEmpty() && selectedEmployee.isNotBlank()) {
+            if ((serviceMontoVal > 0) && selectedServices.isNotEmpty() && selectedEmployee.isNotBlank() && selectedPayment.isNotBlank()) {
                 val servicesCombined = selectedServices.joinToString(" + ")
                 viewModel.saveIncome(
                     servicio = if (selectedExtraService != null) "$servicesCombined + $selectedExtraService" else servicesCombined,
@@ -499,7 +522,7 @@ fun IncomeFormContent(
                 showError = true
             }
         },
-        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22C55E)),
+        colors = ButtonDefaults.buttonColors(containerColor = AppTheme.colors.positive),
         modifier = Modifier
             .fillMaxWidth()
             .height(48.dp),
@@ -507,7 +530,7 @@ fun IncomeFormContent(
     ) {
         Icon(imageVector = Icons.Default.Save, contentDescription = "Guardar Ingreso", tint = Color.White)
         Spacer(modifier = Modifier.width(8.dp))
-        Text("Guardar Ingreso", fontWeight = FontWeight.Bold, color = Color.White)
+        Text("Guardar Ingreso", style = AppTheme.typography.buttonLabel, color = Color.White)
     }
 }
 
@@ -531,7 +554,7 @@ fun ExpenseFormContent(
     var selectedCategory by remember { mutableStateOf(if (categories.isNotEmpty()) categories[0] else "") }
     var selectedEmployee by remember { mutableStateOf("") }
     var amountInput by remember { mutableStateOf("") }
-    var selectedPayment by remember { mutableStateOf(if (paymentMethods.isNotEmpty()) paymentMethods[0] else "") }
+    var selectedPayment by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -546,7 +569,6 @@ fun ExpenseFormContent(
     var employeeExpanded by remember { mutableStateOf(value = false) }
     var paymentExpanded by remember { mutableStateOf(value = false) }
 
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedTextColor = MaterialTheme.colorScheme.onSurface,
         unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
@@ -558,9 +580,8 @@ fun ExpenseFormContent(
 
     Text(
         text = "Registrar un Egreso (Gasto / Pago)",
-        fontSize = 15.sp,
-        fontWeight = FontWeight.Bold,
-        color = if (isDark) Color.White else Color(0xFF1E293B),
+        style = AppTheme.typography.sectionTitle,
+        color = MaterialTheme.colorScheme.onSurface,
         modifier = modifier.padding(bottom = 12.dp),
     )
 
@@ -630,7 +651,10 @@ fun ExpenseFormContent(
         supportingText = if (showError && concepto.isBlank()) {
             { Text("El concepto es obligatorio", color = MaterialTheme.colorScheme.error) }
         } else null,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardOptions = KeyboardOptions(
+            capitalization = KeyboardCapitalization.Sentences,
+            imeAction = ImeAction.Done,
+        ),
         placeholder = { Text("Ej: Pago de luz local o Insumos de tintes") },
         colors = fieldColors,
         modifier = Modifier.fillMaxWidth(),
@@ -764,7 +788,22 @@ fun ExpenseFormContent(
             readOnly = true,
             value = selectedPayment,
             onValueChange = {},
-            label = { Text("Forma de Pago") },
+            label = { Text("Forma de Pago *") },
+            isError = showError && selectedPayment.isBlank(),
+            supportingText = when {
+                paymentMethods.isEmpty() -> {
+                    {
+                        Text(
+                            "No hay métodos de pago. Cargalos en Gestión ▸ Pagos",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                showError && selectedPayment.isBlank() -> {
+                    { Text("La forma de pago es obligatoria", color = MaterialTheme.colorScheme.error) }
+                }
+                else -> null
+            },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = paymentExpanded) },
             colors = fieldColors,
             modifier = Modifier
@@ -777,12 +816,21 @@ fun ExpenseFormContent(
             expanded = paymentExpanded,
             onDismissRequest = { paymentExpanded = false },
         ) {
+            if (paymentMethods.isEmpty()) {
+                Text(
+                    text = "Sin métodos de pago disponibles",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                )
+            }
             paymentMethods.forEach { met ->
                 DropdownMenuItem(
                     text = { Text(met) },
                     onClick = {
                         selectedPayment = met
                         paymentExpanded = false
+                        showError = false
                     },
                 )
             }
@@ -809,7 +857,7 @@ fun ExpenseFormContent(
 
     // Total Breakdown Screen Panel for Expenses
     Surface(
-        color = if (isDark) Color(0xFF450A0A) else Color(0xFFFEF2F2),
+        color = AppTheme.colors.negativeContainer,
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -822,18 +870,18 @@ fun ExpenseFormContent(
                 Text(
                     text = "Desglose de Gasto:",
                     fontSize = 11.sp,
-                    color = if (isDark) Color(0xFFFCA5A5) else Color(0xFF991B1B),
+                    color = AppTheme.colors.onNegativeContainer,
                 )
                 Text(
                     text = "Categoría: $selectedCategory",
                     fontSize = 11.sp,
-                    color = if (isDark) Color(0xFFFECACA) else Color(0xFFB91C1C),
+                    color = AppTheme.colors.onNegativeContainer,
                 )
                 Text(
                     text = "Método: ${selectedPayment.ifBlank { "No seleccionado" }}",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (isDark) Color(0xFFFECACA) else Color(0xFF991B1B),
+                    color = AppTheme.colors.onNegativeContainer,
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
@@ -841,7 +889,7 @@ fun ExpenseFormContent(
                 text = formatCurrency.format(amountVal),
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (isDark) Color(0xFFFCA5A5) else Color(0xFFDC2626),
+                color = AppTheme.colors.onNegativeContainer,
             )
         }
     }
@@ -851,9 +899,9 @@ fun ExpenseFormContent(
     Button(
         onClick = {
             val isEmployeeValid = if (selectedCategory == "Personal") selectedEmployee.isNotBlank() else true
-            if ((concepto.isNotBlank()) && (amountVal > 0) && isEmployeeValid) {
+            if ((concepto.isNotBlank()) && (amountVal > 0) && isEmployeeValid && selectedPayment.isNotBlank()) {
                 viewModel.saveExpense(
-                    concepto = concepto,
+                    concepto = concepto.trim().replaceFirstChar { it.uppercase() },
                     categoria = selectedCategory,
                     empleado = selectedEmployee,
                     monto = amountVal,
@@ -866,7 +914,7 @@ fun ExpenseFormContent(
                 showError = true
             }
         },
-        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444)),
+        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
         modifier = Modifier
             .fillMaxWidth()
             .height(48.dp),
@@ -874,6 +922,6 @@ fun ExpenseFormContent(
     ) {
         Icon(imageVector = Icons.Default.Save, contentDescription = "Guardar Egreso", tint = Color.White)
         Spacer(modifier = Modifier.width(8.dp))
-        Text("Guardar Egreso", fontWeight = FontWeight.Bold, color = Color.White)
+        Text("Guardar Egreso", style = AppTheme.typography.buttonLabel, color = Color.White)
     }
 }

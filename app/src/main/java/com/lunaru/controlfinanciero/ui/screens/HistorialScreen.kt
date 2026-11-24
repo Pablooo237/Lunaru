@@ -19,7 +19,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -29,12 +28,20 @@ import androidx.compose.ui.window.Dialog
 import com.lunaru.controlfinanciero.data.Transaccion
 import com.lunaru.controlfinanciero.ui.components.ConfirmDeleteDialog
 import com.lunaru.controlfinanciero.ui.components.DatePickerDialogCustom
+import com.lunaru.controlfinanciero.ui.components.AppTopBar
+import com.lunaru.controlfinanciero.ui.components.BadgeTone
+import com.lunaru.controlfinanciero.ui.components.CollectAppEvents
+import com.lunaru.controlfinanciero.ui.components.EmptyState
+import com.lunaru.controlfinanciero.ui.components.StatusBadge
+import com.lunaru.controlfinanciero.ui.components.ShimmerList
+import com.lunaru.controlfinanciero.ui.components.AppToastHost
+import com.lunaru.controlfinanciero.ui.components.rememberToastState
+import com.lunaru.controlfinanciero.ui.theme.AppTheme
 import com.lunaru.controlfinanciero.viewmodel.SaaSViewModel
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.*
-import androidx.compose.foundation.isSystemInDarkTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -43,8 +50,10 @@ fun HistorialScreen(
     modifier: Modifier = Modifier
 ) {
     val filteredList by viewModel.filteredTransactions.collectAsState()
+    val isLoadingData by viewModel.isLoadingData.collectAsState()
     val employees by viewModel.empleados.collectAsState()
     val localConfig by viewModel.config.collectAsState()
+    val isAdmin by viewModel.isAdmin.collectAsState()
 
     // Filters states connected to ViewModel
     val searchQuery by viewModel.searchQuery.collectAsState()
@@ -56,7 +65,6 @@ fun HistorialScreen(
 
     // Theme values
     val cardBgColor = MaterialTheme.colorScheme.surface
-    val isDark = cardBgColor.luminance() < 0.5f
     val bgColor = MaterialTheme.colorScheme.background
     val mainTextColor = MaterialTheme.colorScheme.onSurface
     val secondaryTextColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -69,18 +77,10 @@ fun HistorialScreen(
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
     var transactionToDelete by remember { mutableStateOf<Transaccion?>(null) }
 
-    val snackbarHostState = remember { SnackbarHostState() }
+    val toastState = rememberToastState()
 
     // Surface confirmed write results (success + error) from the ViewModel.
-    LaunchedEffect(Unit) {
-        viewModel.events.collect { event ->
-            val msg = when (event) {
-                is com.lunaru.controlfinanciero.viewmodel.AppEvent.Success -> event.message
-                is com.lunaru.controlfinanciero.viewmodel.AppEvent.Error -> event.message
-            }
-            snackbarHostState.showSnackbar(msg)
-        }
-    }
+    CollectAppEvents(viewModel, toastState)
 
     // Constants
     val typesList = listOf("TODOS", "INGRESOS", "EGRESOS")
@@ -97,39 +97,11 @@ fun HistorialScreen(
 
     val sdfDate = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
 
+    Box(modifier = modifier.fillMaxSize()) {
     Scaffold(
-        modifier = modifier.fillMaxSize(),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        modifier = Modifier.fillMaxSize(),
         topBar = {
-            Surface(
-                color = bgColor,
-                tonalElevation = 2.dp
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "LUNARU",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.primary,
-                            letterSpacing = 1.5.sp
-                        )
-                        Text(
-                            text = "Historial de Caja",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = mainTextColor
-                        )
-                    }
-                }
-            }
+            AppTopBar(title = "Historial de Caja")
         }
     ) { innerPadding ->
         Column(
@@ -138,7 +110,8 @@ fun HistorialScreen(
                 .background(bgColor)
                 .padding(innerPadding)
                 .padding(horizontal = 16.dp)
-        ) {            Spacer(modifier = Modifier.height(10.dp))
+        ) {
+            Spacer(modifier = Modifier.height(10.dp))
 
             // 1. FREE-TEXT SEARCH BOX
             OutlinedTextField(
@@ -321,7 +294,7 @@ fun HistorialScreen(
                     modifier = Modifier
                         .clickable { showDatePicker = true }
                         .background(
-                            if (selectedDate != null) Color(0xFFDBEAFE) else cardBgColor,
+                            if (selectedDate != null) MaterialTheme.colorScheme.primaryContainer else cardBgColor,
                             RoundedCornerShape(8.dp)
                         )
                         .padding(horizontal = 10.dp, vertical = 6.dp)
@@ -362,17 +335,13 @@ fun HistorialScreen(
 
             // 4. TRANSACTION RECONCILIATION LIST
             if (filteredList.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "No se encontraron transacciones con los filtros seleccionados.",
-                        color = secondaryTextColor,
-                        fontSize = 13.sp,
-                        textAlign = TextAlign.Center
+                if (isLoadingData) {
+                    ShimmerList(modifier = Modifier.weight(1f))
+                } else {
+                    EmptyState(
+                        icon = Icons.Default.SearchOff,
+                        message = "No se encontraron transacciones\ncon los filtros seleccionados.",
+                        modifier = Modifier.weight(1f),
                     )
                 }
             } else {
@@ -393,6 +362,7 @@ fun HistorialScreen(
                             border = BorderStroke(1.dp, borderColor),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .animateItem()
                                 .testTag("transaction_item_card")
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
@@ -403,9 +373,8 @@ fun HistorialScreen(
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = trans.concepto,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 14.sp,
+                                            text = trans.concepto.replaceFirstChar { it.uppercase() },
+                                            style = AppTheme.typography.cardTitle,
                                             color = mainTextColor
                                         )
 
@@ -413,24 +382,16 @@ fun HistorialScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             modifier = Modifier.padding(top = 4.dp)
                                         ) {
-                                            Surface(
-                                                color = if (isIngreso) Color(0xFFDCFCE7).copy(alpha = if (isDark) 0.15f else 1.0f) else Color(0xFFFEE2E2).copy(alpha = if (isDark) 0.15f else 1.0f),
-                                                shape = RoundedCornerShape(4.dp)
-                                            ) {
-                                                Text(
-                                                    text = if (isIngreso) "INGRESO" else "GASTO",
-                                                    fontSize = 9.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = if (isIngreso) (if (isDark) Color(0xFF4ADE80) else Color(0xFF15803D)) else (if (isDark) Color(0xFFFCA5A5) else Color(0xFFB91C1C)),
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                                )
-                                            }
+                                            StatusBadge(
+                                                text = if (isIngreso) "INGRESO" else "GASTO",
+                                                tone = if (isIngreso) BadgeTone.Positive else BadgeTone.Negative,
+                                            )
 
                                             Spacer(modifier = Modifier.width(6.dp))
 
                                             Text(
                                                 text = trans.metodoPago,
-                                                fontSize = 11.sp,
+                                                style = AppTheme.typography.meta,
                                                 color = secondaryTextColor
                                             )
 
@@ -438,32 +399,42 @@ fun HistorialScreen(
                                                 Spacer(modifier = Modifier.width(6.dp))
                                                 Text(
                                                     text = "•  ${trans.empleado}",
-                                                    fontSize = 11.sp,
-                                                    color = Color(0xFF3B82F6),
-                                                    fontWeight = FontWeight.Medium
+                                                    style = AppTheme.typography.meta,
+                                                    color = MaterialTheme.colorScheme.primary
                                                 )
                                             }
                                         }
                                     }
 
-                                    Column(horizontalAlignment = Alignment.End) {
-                                        Text(
-                                            text = (if (isIngreso) "+" else "-") + formatCurrency.format(totalAmount),
-                                            fontSize = 16.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (isIngreso) Color(0xFF22C55E) else Color(0xFFEF4444)
-                                        )
-
-                                        IconButton(
-                                            onClick = { transactionToDelete = trans },
-                                            modifier = Modifier.size(24.dp)
+                                    Column(
+                                        horizontalAlignment = Alignment.End,
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Surface(
+                                            color = if (isIngreso) AppTheme.colors.positiveContainer else AppTheme.colors.negativeContainer,
+                                            shape = RoundedCornerShape(10.dp)
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Default.DeleteOutline,
-                                                contentDescription = "Eliminar",
-                                                tint = secondaryTextColor,
-                                                modifier = Modifier.size(16.dp)
+                                            Text(
+                                                text = (if (isIngreso) "+" else "-") + formatCurrency.format(totalAmount),
+                                                style = AppTheme.typography.amountSmall,
+                                                color = if (isIngreso) AppTheme.colors.onPositiveContainer else AppTheme.colors.onNegativeContainer,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                             )
+                                        }
+
+                                        // Admin review mode: transactions cannot be deleted.
+                                        if (!isAdmin) {
+                                            IconButton(
+                                                onClick = { transactionToDelete = trans },
+                                                modifier = Modifier.size(24.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.DeleteOutline,
+                                                    contentDescription = "Eliminar",
+                                                    tint = secondaryTextColor,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -472,10 +443,10 @@ fun HistorialScreen(
                                     Spacer(modifier = Modifier.height(6.dp))
                                     Text(
                                         text = "Nota: ${trans.nota}",
-                                        fontSize = 11.sp,
+                                        style = AppTheme.typography.meta,
                                         color = secondaryTextColor,
                                         modifier = Modifier
-                                            .background(if (isDark) Color(0xFF334155) else Color(0xFFF1F5F9), RoundedCornerShape(4.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(4.dp))
                                             .padding(6.dp)
                                     )
                                 }
@@ -500,6 +471,9 @@ fun HistorialScreen(
                 }
             }
         }
+    }
+
+    AppToastHost(toastState)
     }
 
     if (transactionToDelete != null) {

@@ -37,7 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -71,7 +70,7 @@ fun ConfirmDeleteDialog(
         confirmButton = {
             TextButton(
                 onClick = onConfirm,
-                colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFEF4444))
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
             ) {
                 Text("Eliminar")
             }
@@ -95,7 +94,17 @@ fun MonthCalendarGrid(
     val textMain = MaterialTheme.colorScheme.onSurface
     val textSecondary = MaterialTheme.colorScheme.onSurfaceVariant
 
-    var currentCalendar by remember { mutableStateOf(Calendar.getInstance()) }
+    var currentCalendar by remember(selectedDateStr) {
+        mutableStateOf(
+            Calendar.getInstance().apply {
+                runCatching {
+                    SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+                        .parse(selectedDateStr)
+                        ?.let { time = it }
+                }
+            }
+        )
+    }
     val sdfMonthName = remember { SimpleDateFormat("MMMM yyyy", Locale("es", "ES")) }
     val sdfDate = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()) }
 
@@ -245,11 +254,10 @@ fun DatePickerDialogCustom(
     onDateSelected: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    Dialog(onDismissRequest = onDismiss) {
+    AppDialog(onDismissRequest = onDismiss) {
         Card(
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = if (isDark) Color(0xFF1E293B) else Color.White),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             modifier = Modifier
                 .widthIn(max = 450.dp)
                 .fillMaxWidth()
@@ -265,7 +273,7 @@ fun DatePickerDialogCustom(
                     text = "Seleccionar Fecha",
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (isDark) Color.White else Color(0xFF1E293B),
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
 

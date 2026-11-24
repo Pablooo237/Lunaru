@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lunaru.controlfinanciero.viewmodel.SaaSViewModel
+import com.lunaru.controlfinanciero.ui.theme.AppTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -48,17 +49,18 @@ fun LoginScreen(
             .background(MaterialTheme.colorScheme.background)
     ) {
         // Aesthetic custom background canvas with elegant gradients and glowing shapes
+        val appColors = AppTheme.colors
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0x1F2563EB), Color.Transparent),
+                    colors = listOf(appColors.gradientStart.copy(alpha = 0.12f), Color.Transparent),
                     center = Offset(size.width * 0.1f, size.height * 0.15f),
                     radius = size.width * 0.8f
                 )
             )
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0x1522C55E), Color.Transparent),
+                    colors = listOf(appColors.whatsapp.copy(alpha = 0.08f), Color.Transparent),
                     center = Offset(size.width * 0.9f, size.height * 0.85f),
                     radius = size.width * 0.7f
                 )
@@ -77,9 +79,16 @@ fun LoginScreen(
             // SaaS Icon / Logo Badge
             Box(
                 modifier = Modifier
-                    .size(80.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(MaterialTheme.colorScheme.primary)
+                    .size(76.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                AppTheme.colors.gradientStart,
+                                AppTheme.colors.gradientEnd,
+                            ),
+                        )
+                    )
                     .padding(16.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -87,26 +96,34 @@ fun LoginScreen(
                     imageVector = Icons.AutoMirrored.Filled.TrendingUp,
                     contentDescription = "Logo",
                     tint = Color.White,
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier.size(44.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Text(
+                text = "LUNARU",
+                style = AppTheme.typography.eyebrow,
+                color = MaterialTheme.colorScheme.primary,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
 
             // Main Titles
             Text(
                 text = "Control Financiero",
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center
             )
             Text(
                 text = "Tu Plataforma SaaS para Salones & Spas",
-                fontSize = 14.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 4.dp, bottom = 32.dp)
+                modifier = Modifier.padding(top = 4.dp, bottom = 28.dp)
             )
 
             // Input fields card
@@ -116,7 +133,7 @@ fun LoginScreen(
                     .testTag("login_card"),
                 shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
             ) {
                 Column(
                     modifier = Modifier
@@ -126,9 +143,8 @@ fun LoginScreen(
                 ) {
                     Text(
                         text = "Iniciar Sesión",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF1E293B),
+                        style = AppTheme.typography.sectionTitle,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.align(Alignment.Start)
                     )
 
@@ -136,7 +152,7 @@ fun LoginScreen(
 
                     if (loginError != null) {
                         Surface(
-                            color = Color(0xFFFEE2E2),
+                            color = MaterialTheme.colorScheme.errorContainer,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -149,13 +165,13 @@ fun LoginScreen(
                                 Icon(
                                     imageVector = Icons.Default.Error,
                                     contentDescription = "Error",
-                                    tint = Color(0xFFEF4444),
+                                    tint = MaterialTheme.colorScheme.onErrorContainer,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = loginError ?: "",
-                                    color = Color(0xFFEF4444),
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -224,11 +240,20 @@ fun LoginScreen(
                                 viewModel.setLoginError("Por favor completa todos los campos")
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
+                        shape = RoundedCornerShape(AppTheme.dimens.fieldRadius),
+                        contentPadding = PaddingValues(vertical = 14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(50.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(
+                                        AppTheme.colors.gradientStart,
+                                        AppTheme.colors.gradientEnd,
+                                    ),
+                                ),
+                                RoundedCornerShape(AppTheme.dimens.fieldRadius),
+                            )
                             .testTag("submit_button"),
                         enabled = !isLoading
                     ) {
@@ -240,8 +265,7 @@ fun LoginScreen(
                         } else {
                             Text(
                                 text = "Ingresar al Panel",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
+                                style = AppTheme.typography.buttonLabel,
                                 color = Color.White
                             )
                         }

@@ -33,8 +33,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.lunaru.controlfinanciero.data.*
+import com.lunaru.controlfinanciero.ui.components.ConfirmDeleteDialog
+import com.lunaru.controlfinanciero.ui.components.BadgeTone
+import com.lunaru.controlfinanciero.ui.components.StatusBadge
+import com.lunaru.controlfinanciero.ui.components.EmptyState
+import com.lunaru.controlfinanciero.ui.components.ListRow
+import com.lunaru.controlfinanciero.ui.components.SectionHeader
 import com.lunaru.controlfinanciero.ui.components.appTextFieldColors
+import com.lunaru.controlfinanciero.ui.theme.AppTheme
 import com.lunaru.controlfinanciero.viewmodel.SaaSViewModel
+import com.lunaru.controlfinanciero.ui.components.AppDialog
+import com.lunaru.controlfinanciero.ui.components.ShimmerList
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.*
@@ -44,7 +53,10 @@ import androidx.compose.foundation.isSystemInDarkTheme
 @Composable
 fun PagosTabContent(viewModel: SaaSViewModel) {
     val localConfig by viewModel.config.collectAsState()
+    val isLoadingData by viewModel.isLoadingData.collectAsState()
+    val isAdmin by viewModel.isAdmin.collectAsState()
     val paymentMethods = localConfig.paymentMethods
+    val cashMethods = localConfig.cashMethods
 
     var showAddDialog by remember { mutableStateOf(false) }
     var newMethod by remember { mutableStateOf("") }
@@ -55,64 +67,73 @@ fun PagosTabContent(viewModel: SaaSViewModel) {
     val borderColor = MaterialTheme.colorScheme.outlineVariant
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("Métodos de Pago", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = mainTextColor)
-            Button(
-                onClick = {
-                    newMethod = ""
-                    showAddDialog = true
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Icon(Icons.Default.Add, "Agregar")
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Nuevo")
-            }
-        }
+        SectionHeader(
+            title = "Métodos de Pago",
+            subtitle = "Total: ${paymentMethods.size} · estrella = efectivo",
+            actionLabel = if (isAdmin) null else "Nuevo",
+            onAction = {
+                newMethod = ""
+                showAddDialog = true
+            },
+        )
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(AppTheme.dimens.itemSpacing))
 
         if (paymentMethods.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("No hay métodos de pago configurados.", color = secondaryTextColor)
+            if (isLoadingData) {
+                ShimmerList()
+            } else {
+                EmptyState(
+                    icon = Icons.Outlined.CreditCard,
+                    message = "No hay métodos de pago configurados.\nAgrega el primero con “Nuevo”.",
+                )
             }
         } else {
             LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(AppTheme.dimens.itemSpacing),
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(paymentMethods) { method ->
-                    Card(
-                        shape = RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, borderColor),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(method, fontWeight = FontWeight.Bold, color = mainTextColor)
-                            IconButton(onClick = { methodToDelete = method }) {
-                                Icon(Icons.Default.Delete, "Eliminar", tint = MaterialTheme.colorScheme.error)
+                    val esEfectivo = cashMethods.any { it.equals(method, ignoreCase = true) }
+                    ListRow(
+                        modifier = Modifier.animateItem(),
+                        title = method,
+                        titleTrailing = {
+                            if (esEfectivo) {
+                                StatusBadge(text = "EFECTIVO", tone = BadgeTone.Primary)
                             }
-                        }
-                    }
+                        },
+                        trailing = {
+                            if (!isAdmin) {
+                                IconButton(onClick = { viewModel.toggleCashMethod(method) }) {
+                                    Icon(
+                                        imageVector = if (esEfectivo) Icons.Filled.Star else Icons.Filled.StarBorder,
+                                        contentDescription = if (esEfectivo) {
+                                            "Quitar $method del arqueo de caja"
+                                        } else {
+                                            "Marcar $method como efectivo"
+                                        },
+                                        tint = if (esEfectivo) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    )
+                                }
+                            }
+                        },
+                        onDelete = { methodToDelete = method },
+                        readOnly = isAdmin,
+                    )
                 }
             }
         }
     }
 
     if (showAddDialog) {
-        Dialog(onDismissRequest = { showAddDialog = false }) {
+        AppDialog(onDismissRequest = { showAddDialog = false }) {
             Card(
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(AppTheme.dimens.dialogRadius),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -160,23 +181,14 @@ fun PagosTabContent(viewModel: SaaSViewModel) {
     }
 
     if (methodToDelete != null) {
-        AlertDialog(
-            onDismissRequest = { methodToDelete = null },
-            title = { Text("Confirmar Eliminación") },
-            text = { Text("¿Deseas eliminar el método de pago $methodToDelete?") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val newList = paymentMethods.filter { it != methodToDelete }
-                        viewModel.saveConfig(localConfig.corteHour, localConfig.nightNotifyHour, localConfig.hoursAhead, localConfig.whatsappTemplate, newList, localConfig.expenseCategories)
-                        methodToDelete = null
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFEF4444))
-                ) { Text("Eliminar") }
+        ConfirmDeleteDialog(
+            message = "¿Deseas eliminar el método de pago $methodToDelete?",
+            onConfirm = {
+                val newList = paymentMethods.filter { it != methodToDelete }
+                viewModel.saveConfig(localConfig.corteHour, localConfig.nightNotifyHour, localConfig.hoursAhead, localConfig.whatsappTemplate, newList, localConfig.expenseCategories)
+                methodToDelete = null
             },
-            dismissButton = {
-                TextButton(onClick = { methodToDelete = null }) { Text("Cancelar") }
-            }
+            onDismiss = { methodToDelete = null }
         )
     }
 }

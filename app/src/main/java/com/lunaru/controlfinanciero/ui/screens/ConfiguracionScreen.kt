@@ -35,6 +35,10 @@ import androidx.compose.ui.window.Dialog
 import com.lunaru.controlfinanciero.data.*
 import com.lunaru.controlfinanciero.ui.components.appTextFieldColors
 import com.lunaru.controlfinanciero.viewmodel.SaaSViewModel
+import com.lunaru.controlfinanciero.ui.components.AppTopBar
+import com.lunaru.controlfinanciero.ui.components.CollectAppEvents
+import com.lunaru.controlfinanciero.ui.components.AppToastHost
+import com.lunaru.controlfinanciero.ui.components.rememberToastState
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.*
@@ -60,19 +64,12 @@ fun ConfiguracionScreen(
     val mainTextColor = MaterialTheme.colorScheme.onSurface
     val secondaryTextColor = MaterialTheme.colorScheme.onSurfaceVariant
 
-    val snackbarHostState = remember { SnackbarHostState() }
+    val toastState = rememberToastState()
     var showLogoutDialog by remember { mutableStateOf(false) }
+    val isAdmin by viewModel.isAdmin.collectAsState()
 
     // Surface confirmed write results (success + error) from the ViewModel.
-    LaunchedEffect(Unit) {
-        viewModel.events.collect { event ->
-            val msg = when (event) {
-                is com.lunaru.controlfinanciero.viewmodel.AppEvent.Success -> event.message
-                is com.lunaru.controlfinanciero.viewmodel.AppEvent.Error -> event.message
-            }
-            snackbarHostState.showSnackbar(msg)
-        }
-    }
+    CollectAppEvents(viewModel, toastState)
 
     if (showLogoutDialog) {
         AlertDialog(
@@ -85,7 +82,7 @@ fun ConfiguracionScreen(
                         showLogoutDialog = false
                         viewModel.logout()
                     },
-                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFEF4444))
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) {
                     Text("Cerrar Sesión")
                 }
@@ -98,38 +95,31 @@ fun ConfiguracionScreen(
         )
     }
 
+    Box(modifier = modifier.fillMaxSize()) {
     Scaffold(
-        modifier = modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize(),
         containerColor = bgColor,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            Surface(
-                color = bgColor,
-                tonalElevation = 2.dp
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "LUNARU",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.primary,
-                            letterSpacing = 1.5.sp
-                        )
-                        Text(
-                            text = "Panel de Gestión",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = mainTextColor
-                        )
+            AppTopBar(
+                title = "Panel de Gestión",
+                actions = {
+                    // Admin: back to the business selector without signing out.
+                    if (isAdmin) {
+                        TextButton(onClick = { viewModel.backToSelector() }) {
+                            Icon(
+                                imageVector = Icons.Default.SwapHoriz,
+                                contentDescription = "Cambiar negocio",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Cambiar",
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
+
                     TextButton(onClick = { showLogoutDialog = true }) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ExitToApp,
@@ -143,8 +133,8 @@ fun ConfiguracionScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                }
-            }
+                },
+            )
         }
     ) { innerPadding ->
         Column(
@@ -187,6 +177,9 @@ fun ConfiguracionScreen(
                 }
             }
         }
+    }
+
+    AppToastHost(toastState)
     }
 }
 

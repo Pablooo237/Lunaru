@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.core.net.toUri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,6 +13,7 @@ import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.ContactSupport
 import androidx.compose.material.icons.filled.ExitToApp
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -30,11 +32,13 @@ import com.lunaru.controlfinanciero.BuildConfig
 import com.lunaru.controlfinanciero.viewmodel.SaaSViewModel
 import java.text.SimpleDateFormat
 import java.util.*
+import com.lunaru.controlfinanciero.ui.theme.AppTheme
 
 @Composable
 fun LockScreen(viewModel: SaaSViewModel) {
     val context = LocalContext.current
     val negocio by viewModel.negocioInfo.collectAsState()
+    val isAdmin by viewModel.isAdmin.collectAsState()
 
     // Disable back button completely
     BackHandler(enabled = true) {
@@ -47,10 +51,11 @@ fun LockScreen(viewModel: SaaSViewModel) {
             .background(MaterialTheme.colorScheme.background) // High-contrast premium dark slate background
     ) {
         // Abstract subtle error red/orange background circles
+        val appColors = AppTheme.colors
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0x22EF4444), Color.Transparent),
+                    colors = listOf(appColors.negative.copy(alpha = 0.13f), Color.Transparent),
                     center = Offset(size.width * 0.5f, size.height * 0.3f),
                     radius = size.width * 0.7f
                 )
@@ -70,13 +75,13 @@ fun LockScreen(viewModel: SaaSViewModel) {
             Box(
                 modifier = Modifier
                     .size(100.dp)
-                    .background(Color(0x33EF4444), shape = RoundedCornerShape(32.dp)),
+                    .background(appColors.negative.copy(alpha = 0.2f), shape = RoundedCornerShape(32.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Default.Block,
                     contentDescription = "Licencia Suspendida",
-                    tint = Color(0xFFEF4444),
+                    tint = MaterialTheme.colorScheme.error,
                     modifier = Modifier.size(56.dp)
                 )
             }
@@ -86,15 +91,14 @@ fun LockScreen(viewModel: SaaSViewModel) {
             // Subscriptions expiration titles
             Text(
                 text = "Acceso Restringido",
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center
             )
 
             Text(
                 text = "Tu suscripción SaaS ha vencido o tu licencia se encuentra temporalmente suspendida.",
-                fontSize = 15.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 12.dp, bottom = 24.dp),
@@ -105,17 +109,16 @@ fun LockScreen(viewModel: SaaSViewModel) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(AppTheme.dimens.cardRadius)
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         horizontalAlignment = Alignment.Start
                     ) {
                         Text(
-                            text = "Detalles de Licencia:",
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF38BDF8),
-                            fontSize = 14.sp
+                            text = "DETALLES DE LICENCIA",
+                            style = AppTheme.typography.eyebrow,
+                            color = MaterialTheme.colorScheme.primary,
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
@@ -126,7 +129,7 @@ fun LockScreen(viewModel: SaaSViewModel) {
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = "Estado: ${negocio?.estadoLicencia}",
-                            color = Color(0xFFEF4444),
+                            color = MaterialTheme.colorScheme.error,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -169,13 +172,34 @@ fun LockScreen(viewModel: SaaSViewModel) {
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "Contactar Administrador",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    style = AppTheme.typography.buttonLabel,
+                    color = MaterialTheme.colorScheme.onPrimary
                 )
             }
 
             Spacer(modifier = Modifier.height(16.dp))
+
+            // Admin: pick another business instead of signing out.
+            if (isAdmin) {
+                OutlinedButton(
+                    onClick = { viewModel.backToSelector() },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                ) {
+                    Icon(imageVector = Icons.Default.SwapHoriz, contentDescription = "Cambiar negocio")
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Cambiar de negocio",
+                        style = AppTheme.typography.buttonLabel,
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+            }
 
             // Log out button to change accounts
             OutlinedButton(
@@ -192,8 +216,7 @@ fun LockScreen(viewModel: SaaSViewModel) {
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "Cerrar Sesión",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium
+                    style = AppTheme.typography.buttonLabel,
                 )
             }
         }

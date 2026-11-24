@@ -24,6 +24,7 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
     val clientes = repository.clientes
     val citas = repository.citas
     val transacciones = repository.transacciones
+    val cierres = repository.cierres
     val empleados = repository.empleados
     val servicios = repository.servicios
     val config = repository.config
@@ -31,11 +32,27 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
     val syncError = repository.syncError
     val isLoadingData = repository.isLoadingData
 
+    // Admin review mode: business selector + read-only access to tenants.
+    val adminCheckState = repository.adminCheckState
+    val isAdmin = repository.isAdmin
+    val activeNegocioId = repository.activeNegocioId
+    val adminNegocios = repository.adminNegocios
+    val adminNegociosLoading = repository.adminNegociosLoading
+    val adminNegociosError = repository.adminNegociosError
+
     // UI events (snackbars): emitted only after a write is confirmed by Firestore.
     private val _events = MutableSharedFlow<AppEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<AppEvent> = _events.asSharedFlow()
 
     private fun launchOp(successMessage: String? = null, block: suspend () -> Unit) {
+        // Admin review mode never mutates tenant data (defense in depth: Firestore
+        // rules already reject admin writes).
+        if (isAdmin.value) {
+            viewModelScope.launch {
+                _events.emit(AppEvent.Error("Modo revisión: solo lectura."))
+            }
+            return
+        }
         viewModelScope.launch {
             try {
                 block()
@@ -132,9 +149,36 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
         monthStr
     }
 
-    // Licensing state (fail-closed: LOADING until the license document is confirmed)
+    // Licensed state (fail-closed: LOADING until the license document is confirmed)
     private val _licenseState = MutableStateFlow(value = LicenseState.LOADING)
     val licenseState: StateFlow<LicenseState> = _licenseState.asStateFlow()
+
+    // --- CAJA (arqueo y cierres) ---
+    private val _cajaFecha = MutableStateFlow(DayKey.current())
+    val cajaFecha: StateFlow<String> = _cajaFecha.asStateFlow()
+
+    private val _cajaVista = MutableStateFlow(CajaVista.DIA)
+    val cajaVista: StateFlow<CajaVista> = _cajaVista.asStateFlow()
+
+    fun setCajaFecha(fecha: String) {
+        if (fecha.isNotBlank()) _cajaFecha.value = fecha
+    }
+
+    fun setCajaVista(vista: CajaVista) {
+        _cajaVista.value = vista
+    }
+
+    fun irAHoyCaja() {
+        _cajaFecha.value = DayKey.current()
+    }
+
+    fun moverCaja(dias: Long) {
+        _cajaFecha.value = when (_cajaVista.value) {
+            CajaVista.DIA -> DayKey.plusDays(_cajaFecha.value, dias.toInt())
+            CajaVista.SEMANA -> DayKey.plusDays(_cajaFecha.value, (dias * 7).toInt())
+            CajaVista.MES -> DayKey.plusMonths(_cajaFecha.value, dias.toInt())
+        }
+    }
 
     // Deep Link / Notification Navigation
     private val _navigateToTab = MutableStateFlow<Int?>(null)
@@ -159,10 +203,10 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    override fun onCleared() {
-        repository.close()
-        super.onCleared()
-    }
+    // NOTE: `repository` is Application-scoped (AppContainer), not owned by this
+    // ViewModel. It must keep its auth + snapshot listeners alive for the whole
+    // process; closing it here left the UI frozen (e.g. a newly added client never
+    // showed up) until the process was restarted. Do not call repository.close().
 
     // --- THEME MANAGEMENT ---
     fun setThemeMode(mode: String) {
@@ -190,8 +234,30 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
     fun logout() {
         repository.logout()
         // Reset view filters so the next session doesn't inherit the previous one
+        resetSessionFilters()
+    }
+
+    // --- ADMIN BUSINESS SELECTION ---
+    fun selectNegocio(negocioId: String) {
+        repository.selectNegocio(negocioId)
+        resetSessionFilters()
+    }
+
+    // Returns to the selector without signing out.
+    fun backToSelector() {
+        repository.backToNegocioSelector()
+        resetSessionFilters()
+    }
+
+    fun retryAdminNegocios() {
+        repository.retryAdminNegocios()
+    }
+
+    private fun resetSessionFilters() {
         setSelectedMonth(SimpleDateFormat("yyyy-MM", Locale.getDefault()).format(Date()))
         clearHistoryFilters()
+        _cajaFecha.value = DayKey.current()
+        _cajaVista.value = CajaVista.DIA
     }
 
     fun refreshLicenseManually() {
@@ -210,6 +276,13 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- TRANSACTION ACTIONS ---
     fun saveIncome(servicio: String, extra: Double, empleado: String, metodoPago: String, nota: String, montoBase: Double, timestamp: Long = 0L) {
+        // Payment method is mandatory so it never shows up as "No especificado".
+        if (metodoPago.isBlank()) {
+            viewModelScope.launch {
+                _events.emit(AppEvent.Error("El método de pago es obligatorio."))
+            }
+            return
+        }
         val trans = Transaccion(
             tipo = "INGRESOS",
             concepto = "Servicio: $servicio",
@@ -227,6 +300,13 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun saveExpense(concepto: String, categoria: String, empleado: String, monto: Double, metodoPago: String, nota: String, timestamp: Long = 0L) {
+        // Payment method is mandatory so it never shows up as "No especificado".
+        if (metodoPago.isBlank()) {
+            viewModelScope.launch {
+                _events.emit(AppEvent.Error("La forma de pago es obligatoria."))
+            }
+            return
+        }
         val trans = Transaccion(
             tipo = "EGRESOS",
             concepto = concepto,
@@ -246,6 +326,71 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteTransaction(id: String) {
         launchOp("Transacción eliminada") {
             repository.deleteTransaccion(id)
+        }
+    }
+
+    // --- CAJA ACTIONS ---
+    fun cerrarCaja(fecha: String, saldoInicial: Double, contado: Double, notas: String) {
+        if (fecha > DayKey.current()) {
+            viewModelScope.launch { _events.emit(AppEvent.Error("No se puede cerrar un día futuro.")) }
+            return
+        }
+        if (saldoInicial < 0.0 || !saldoInicial.isFinite() || contado < 0.0 || !contado.isFinite()) {
+            viewModelScope.launch { _events.emit(AppEvent.Error("Los montos deben ser válidos y no negativos.")) }
+            return
+        }
+        if (notas.length > 1000) {
+            viewModelScope.launch { _events.emit(AppEvent.Error("Las notas no pueden superar 1000 caracteres.")) }
+            return
+        }
+        if (cierres.value.any { it.fecha == fecha }) {
+            viewModelScope.launch { _events.emit(AppEvent.Error("Ese día ya tiene un cierre. Reabrilo para volver a cerrar.")) }
+            return
+        }
+
+        val cfg = config.value
+        val resumen = Caja.resumenDia(transacciones.value, fecha, cfg.cashMethods)
+        val saldoInicialCents = Money.toCents(saldoInicial)
+        val contadoCents = Money.toCents(contado)
+        val esperadoCents = Caja.esperadoCents(resumen, saldoInicialCents)
+        val ahora = System.currentTimeMillis()
+
+        val cierre = CierreCaja(
+            id = fecha,
+            fecha = fecha,
+            saldoInicial = Money.fromCents(saldoInicialCents),
+            totalIngresos = Money.fromCents(resumen.totalIngresosCents),
+            totalEgresos = Money.fromCents(resumen.totalEgresosCents),
+            efectivoIngresos = Money.fromCents(resumen.efectivoIngresosCents),
+            efectivoEgresos = Money.fromCents(resumen.efectivoEgresosCents),
+            esperado = Money.fromCents(esperadoCents),
+            contado = Money.fromCents(contadoCents),
+            diferencia = Money.fromCents(Caja.diferenciaCents(contadoCents, esperadoCents)),
+            cantidadMovimientos = resumen.cantidadMovimientos,
+            notas = notas.trim(),
+            cerradoEn = ahora,
+            actualizadoEn = ahora,
+        )
+        launchOp("Cierre de caja guardado") {
+            repository.saveCierre(cierre)
+        }
+    }
+
+    fun reabrirCaja(fecha: String) {
+        launchOp("Cierre reabierto") {
+            repository.deleteCierre(fecha)
+        }
+    }
+
+    fun toggleCashMethod(method: String) {
+        val cfg = config.value
+        val cash = if (cfg.cashMethods.any { it.equals(method, ignoreCase = true) }) {
+            cfg.cashMethods.filterNot { it.equals(method, ignoreCase = true) }
+        } else {
+            cfg.cashMethods + method
+        }
+        launchOp("Método de efectivo actualizado") {
+            repository.updateConfig(cfg.copy(cashMethods = cash.distinct()))
         }
     }
 
@@ -389,16 +534,22 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- CONFIG ACTIONS ---
     fun saveConfig(corteHour: Int, nightNotifyHour: Int, hoursAhead: Int, template: String, paymentMethods: List<String>, expenseCategories: List<String>) {
-        val currentCfg = config.value.copy(
+        val currentCfg = config.value
+        // Si se elimina un método de pago, también sale de los métodos de efectivo.
+        val cashMethods = currentCfg.cashMethods.filter { method ->
+            paymentMethods.any { it.equals(method, ignoreCase = true) }
+        }
+        val updatedCfg = currentCfg.copy(
             corteHour = corteHour,
             nightNotifyHour = nightNotifyHour,
             hoursAhead = hoursAhead,
             whatsappTemplate = template,
             paymentMethods = paymentMethods,
-            expenseCategories = expenseCategories
+            expenseCategories = expenseCategories,
+            cashMethods = cashMethods,
         )
         launchOp("Configuración guardada") {
-            repository.updateConfig(currentCfg)
+            repository.updateConfig(updatedCfg)
 
             // Reschedule upcoming appointments notifications with the new config parameters
             val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
@@ -406,7 +557,7 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
             citas.value
                 .filter { it.fecha >= todayStr }
                 .forEach { cita ->
-                    NotificationScheduler.scheduleNotification(getApplication(), cita, currentCfg)
+                    NotificationScheduler.scheduleNotification(getApplication(), cita, updatedCfg)
                 }
         }
     }
@@ -519,6 +670,52 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    // --- CALCULATED CAJA METRICS ---
+    // La vista Día usa `resumen` para el desglose y el cierre guardado (si existe).
+    // El esperado final se recalcula en la UI con el fondo inicial que escribe
+    // la persona (para días abiertos) o con el guardado en el cierre.
+    val cajaDia: StateFlow<DiaCaja?> = combine(
+        transacciones,
+        cierres,
+        cajaFecha,
+        config,
+    ) { transList, closeList, fecha, cfg ->
+        Caja.diaCaja(
+            transacciones = transList,
+            fecha = fecha,
+            cashMethods = cfg.cashMethods,
+            cierres = closeList.associateBy { it.fecha },
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val cajaSemana: StateFlow<SemanaCaja?> = combine(
+        transacciones,
+        cierres,
+        cajaFecha,
+        config,
+    ) { transList, closeList, fecha, cfg ->
+        Caja.semana(
+            transacciones = transList,
+            fecha = fecha,
+            cashMethods = cfg.cashMethods,
+            cierres = closeList.associateBy { it.fecha },
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val cajaMes: StateFlow<MesCaja?> = combine(
+        transacciones,
+        cierres,
+        cajaFecha,
+        config,
+    ) { transList, closeList, fecha, cfg ->
+        Caja.mes(
+            transacciones = transList,
+            fecha = fecha,
+            cashMethods = cfg.cashMethods,
+            cierres = closeList.associateBy { it.fecha },
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
     // --- FILTERED TRANSACTIONS HISTORY ---
     val filteredTransactions = combine(
         listOf(transacciones, searchQuery, filterType, filterEmployee, filterPaymentMethod, filterDate, selectedMonth)
@@ -587,6 +784,12 @@ enum class LicenseState {
     LOADING,
     ACTIVE,
     LOCKED,
+}
+
+enum class CajaVista {
+    DIA,
+    SEMANA,
+    MES,
 }
 
 // Emitted by the ViewModel after a write is confirmed (Success) or fails (Error).

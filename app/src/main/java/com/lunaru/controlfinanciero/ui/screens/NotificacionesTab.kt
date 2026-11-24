@@ -1,6 +1,7 @@
 package com.lunaru.controlfinanciero.ui.screens
 
 import androidx.compose.animation.*
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,6 +45,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 @Composable
 fun NotificacionesTabContent(viewModel: SaaSViewModel) {
     val localConfig by viewModel.config.collectAsState()
+    val isAdmin by viewModel.isAdmin.collectAsState()
 
     var corteHour by remember { mutableStateOf(localConfig.corteHour.toString()) }
     var nightNotifyHour by remember { mutableStateOf(localConfig.nightNotifyHour.toString()) }
@@ -80,8 +82,8 @@ fun NotificacionesTabContent(viewModel: SaaSViewModel) {
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        if (!hasNotificationPermission) {
-            item {
+        item {
+            AnimatedVisibility(visible = !hasNotificationPermission) {
                 Surface(
                     color = MaterialTheme.colorScheme.errorContainer,
                     shape = RoundedCornerShape(12.dp),
@@ -119,6 +121,7 @@ fun NotificacionesTabContent(viewModel: SaaSViewModel) {
                 label = { Text("Hora Límite de Corte (Formato 24H)") },
                 placeholder = { Text("Ej: 11 (para las 11:00 AM)") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                enabled = !isAdmin,
                 colors = fieldColors,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -132,6 +135,7 @@ fun NotificacionesTabContent(viewModel: SaaSViewModel) {
                 label = { Text("Hora de Envío Nocturno (Formato 24H)") },
                 placeholder = { Text("Ej: 19 (para las 7:00 PM)") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                enabled = !isAdmin,
                 colors = fieldColors,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -145,6 +149,7 @@ fun NotificacionesTabContent(viewModel: SaaSViewModel) {
                 label = { Text("Horas de Antelación") },
                 placeholder = { Text("Ej: 2") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                enabled = !isAdmin,
                 colors = fieldColors,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -163,6 +168,7 @@ fun NotificacionesTabContent(viewModel: SaaSViewModel) {
                 label = { Text("Mensaje Base") },
                 minLines = 4,
                 maxLines = 6,
+                enabled = !isAdmin,
                 colors = fieldColors,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -186,22 +192,25 @@ fun NotificacionesTabContent(viewModel: SaaSViewModel) {
         }
 
         item {
-            Button(
-                onClick = {
-                    val corte = corteHour.toIntOrNull() ?: 11
-                    val night = nightNotifyHour.toIntOrNull() ?: 19
-                    val ahead = hoursAhead.toIntOrNull() ?: 2
-                    viewModel.saveConfig(corte, night, ahead, whatsappTemplateText, localConfig.paymentMethods, localConfig.expenseCategories)
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-            ) {
-                Icon(Icons.Default.Save, "Guardar")
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Guardar Parámetros de Notificaciones", fontWeight = FontWeight.Bold)
+            // Admin review mode: notification parameters cannot be changed.
+            if (!isAdmin) {
+                Button(
+                    onClick = {
+                        val corte = corteHour.toIntOrNull() ?: 11
+                        val night = nightNotifyHour.toIntOrNull() ?: 19
+                        val ahead = hoursAhead.toIntOrNull() ?: 2
+                        viewModel.saveConfig(corte, night, ahead, whatsappTemplateText, localConfig.paymentMethods, localConfig.expenseCategories)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                ) {
+                    Icon(Icons.Default.Save, "Guardar")
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Guardar Parámetros de Notificaciones", fontWeight = FontWeight.Bold)
+                }
             }
         }
     }

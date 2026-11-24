@@ -46,6 +46,11 @@ import com.lunaru.controlfinanciero.ui.components.DatePickerDialogCustom
 import com.lunaru.controlfinanciero.ui.components.MonthCalendarGrid
 import com.lunaru.controlfinanciero.ui.components.appTextFieldColors
 import com.lunaru.controlfinanciero.viewmodel.SaaSViewModel
+import com.lunaru.controlfinanciero.ui.components.AppTopBar
+import com.lunaru.controlfinanciero.ui.components.EmptyState
+import com.lunaru.controlfinanciero.ui.components.CollectAppEvents
+import com.lunaru.controlfinanciero.ui.components.AppToastHost
+import com.lunaru.controlfinanciero.ui.components.rememberToastState
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -64,6 +69,7 @@ fun CitasScreen(
     val services by viewModel.servicios.collectAsState()
     val localConfig by viewModel.config.collectAsState()
     val negocio by viewModel.negocioInfo.collectAsState()
+    val isAdmin by viewModel.isAdmin.collectAsState()
 
     val configuration = LocalConfiguration.current
     val isWideLandscape = (configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) && (configuration.screenWidthDp >= 600)
@@ -78,18 +84,10 @@ fun CitasScreen(
         mutableStateOf(SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()))
     }
     
-    val snackbarHostState = remember { SnackbarHostState() }
+    val toastState = rememberToastState()
 
     // Surface confirmed write results (success + error) from the ViewModel.
-    LaunchedEffect(Unit) {
-        viewModel.events.collect { event ->
-            val msg = when (event) {
-                is com.lunaru.controlfinanciero.viewmodel.AppEvent.Success -> event.message
-                is com.lunaru.controlfinanciero.viewmodel.AppEvent.Error -> event.message
-            }
-            snackbarHostState.showSnackbar(msg)
-        }
-    }
+    CollectAppEvents(viewModel, toastState)
 
     var showAddCitaDialog by remember { mutableStateOf(value = false) }
     var editTargetCita by remember { mutableStateOf<Cita?>(null) }
@@ -114,64 +112,45 @@ fun CitasScreen(
             .toList()
     }
 
+    Box(modifier = modifier.fillMaxSize()) {
     Scaffold(
-        modifier = modifier.fillMaxSize(),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        modifier = Modifier.fillMaxSize(),
         topBar = {
-            Surface(color = bgColor, tonalElevation = 2.dp) {
-                Column(modifier = Modifier.statusBarsPadding()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(
-                                text = "GESTIÓN",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.primary,
-                                letterSpacing = 1.5.sp
-                            )
-                            Text(
-                                text = "Agenda de Citas",
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = mainTextColor
-                            )
+            AppTopBar(
+                eyebrow = "GESTIÓN",
+                title = "Agenda de Citas",
+                actions = {
+                    // View Mode Toggle
+                    SingleChoiceSegmentedButtonRow {
+                        SegmentedButton(
+                            selected = viewMode == "LIST",
+                            onClick = { viewMode = "LIST" },
+                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.List, contentDescription = null, modifier = Modifier.size(18.dp))
                         }
-
-                        // View Mode Toggle
-                        SingleChoiceSegmentedButtonRow {
-                            SegmentedButton(
-                                selected = viewMode == "LIST",
-                                onClick = { viewMode = "LIST" },
-                                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
-                            ) {
-                                Icon(Icons.AutoMirrored.Filled.List, contentDescription = null, modifier = Modifier.size(18.dp))
-                            }
-                            SegmentedButton(
-                                selected = viewMode == "TIMELINE",
-                                onClick = { viewMode = "TIMELINE" },
-                                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
-                            ) {
-                                Icon(Icons.Default.CalendarViewDay, contentDescription = null, modifier = Modifier.size(18.dp))
-                            }
+                        SegmentedButton(
+                            selected = viewMode == "TIMELINE",
+                            onClick = { viewMode = "TIMELINE" },
+                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
+                        ) {
+                            Icon(Icons.Default.CalendarViewDay, contentDescription = null, modifier = Modifier.size(18.dp))
                         }
                     }
-                }
-            }
+                },
+            )
         },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = { showAddCitaDialog = true },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                shape = CircleShape
-            ) {
-                Icon(Icons.Default.Add, contentDescription = "Agendar Cita")
+            // Admin review mode: appointments cannot be created.
+            if (!isAdmin) {
+                FloatingActionButton(
+                    onClick = { showAddCitaDialog = true },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    shape = CircleShape
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "Agendar Cita")
+                }
             }
         }
     ) { innerPadding ->
@@ -222,26 +201,11 @@ fun CitasScreen(
 
                             if (sortedAppointmentsForDay.isEmpty()) {
                                 item {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 40.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            Icon(
-                                                imageVector = Icons.AutoMirrored.Filled.EventNote,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(48.dp),
-                                                tint = secondaryTextColor.copy(alpha = 0.4f)
-                                            )
-                                            Spacer(modifier = Modifier.height(8.dp))
-                                            Text(
-                                                text = "No hay citas para esta fecha",
-                                                color = secondaryTextColor
-                                            )
-                                        }
-                                    }
+                                    EmptyState(
+                                    icon = Icons.AutoMirrored.Filled.EventNote,
+                                    message = "No hay citas para esta fecha",
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
                                 }
                             } else {
                                 items(sortedAppointmentsForDay) { appointment ->
@@ -256,7 +220,8 @@ fun CitasScreen(
                                         negocio = negocio,
                                         context = context,
                                         onEdit = { editTargetCita = appointment },
-                                        onDelete = { citaToDelete = appointment }
+                                        onDelete = { citaToDelete = appointment },
+                                        readOnly = isAdmin
                                     )
                                 }
                             }
@@ -291,26 +256,11 @@ fun CitasScreen(
 
                         if (sortedAppointmentsForDay.isEmpty()) {
                             item {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 40.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.EventNote,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(48.dp),
-                                            tint = secondaryTextColor.copy(alpha = 0.4f)
-                                        )
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Text(
-                                            text = "No hay citas para esta fecha",
-                                            color = secondaryTextColor
-                                        )
-                                    }
-                                }
+                                EmptyState(
+                                    icon = Icons.AutoMirrored.Filled.EventNote,
+                                    message = "No hay citas para esta fecha",
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
                             }
                         } else {
                             items(sortedAppointmentsForDay) { appointment ->
@@ -325,7 +275,8 @@ fun CitasScreen(
                                     negocio = negocio,
                                     context = context,
                                     onEdit = { editTargetCita = appointment },
-                                    onDelete = { citaToDelete = appointment }
+                                    onDelete = { citaToDelete = appointment },
+                                    readOnly = isAdmin
                                 )
                             }
                         }
@@ -339,10 +290,14 @@ fun CitasScreen(
                     employees = employees,
                     onDateSelected = { selectedDateStr = it },
                     onEdit = { editTargetCita = it },
-                    onDelete = { citaToDelete = it }
+                    onDelete = { citaToDelete = it },
+                    readOnly = isAdmin
                 )
             }
         }
+    }
+
+    AppToastHost(toastState)
     }
 
     // --- AGENDAR NUEVA CITA MODAL DIALOG ---

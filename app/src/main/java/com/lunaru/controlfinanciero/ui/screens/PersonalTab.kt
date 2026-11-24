@@ -23,7 +23,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -33,17 +32,28 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.lunaru.controlfinanciero.data.*
+import com.lunaru.controlfinanciero.ui.components.ConfirmDeleteDialog
+import com.lunaru.controlfinanciero.ui.components.EmptyState
+import com.lunaru.controlfinanciero.ui.components.ListRow
+import com.lunaru.controlfinanciero.ui.components.SectionHeader
+import com.lunaru.controlfinanciero.ui.components.StatusBadge
+import com.lunaru.controlfinanciero.ui.components.BadgeTone
 import com.lunaru.controlfinanciero.ui.components.appTextFieldColors
 import com.lunaru.controlfinanciero.viewmodel.SaaSViewModel
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.*
 import androidx.compose.foundation.isSystemInDarkTheme
+import com.lunaru.controlfinanciero.ui.theme.AppTheme
+import com.lunaru.controlfinanciero.ui.components.AppDialog
+import com.lunaru.controlfinanciero.ui.components.ShimmerList
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PersonalTabContent(viewModel: SaaSViewModel) {
     val employees by viewModel.empleados.collectAsState()
+    val isLoadingData by viewModel.isLoadingData.collectAsState()
+    val isAdmin by viewModel.isAdmin.collectAsState()
 
     var showAddEmployeeDialog by remember { mutableStateOf(value = false) }
     var editTargetEmployee by remember { mutableStateOf<Empleado?>(null) }
@@ -71,101 +81,73 @@ fun PersonalTabContent(viewModel: SaaSViewModel) {
     )
 
     val cardBgColor = MaterialTheme.colorScheme.surface
-    val isDark = cardBgColor.luminance() < 0.5f
     val mainTextColor = MaterialTheme.colorScheme.onSurface
     val secondaryTextColor = MaterialTheme.colorScheme.onSurfaceVariant
     val borderColor = MaterialTheme.colorScheme.outlineVariant
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("Personal Registrado", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = mainTextColor)
-            Button(
-                onClick = {
-                    empName = ""
-                    empLastName = ""
-                    empCommission = "15.0"
-                    empActive = true
-                    empColor = "#FF2563EB"
-                    showAddEmployeeDialog = true
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Icon(Icons.Default.Add, "Agregar", tint = Color.White)
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Nuevo", color = Color.White)
-            }
-        }
+        SectionHeader(
+            title = "Personal Registrado",
+            subtitle = "Total: ${employees.size}",
+            actionLabel = if (isAdmin) null else "Nuevo",
+            onAction = {
+                empName = ""
+                empLastName = ""
+                empCommission = "15.0"
+                empActive = true
+                empColor = "#FF2563EB"
+                showAddEmployeeDialog = true
+            },
+        )
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(AppTheme.dimens.itemSpacing))
 
         if (employees.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("No hay personal registrado.", color = secondaryTextColor)
+            if (isLoadingData) {
+                ShimmerList()
+            } else {
+                EmptyState(
+                    icon = Icons.Outlined.Person,
+                    message = "No hay personal registrado.\nAgrega a tu equipo con el botón “Nuevo”.",
+                )
             }
         } else {
             LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(AppTheme.dimens.itemSpacing),
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(employees) { emp ->
-                    Card(
-                        shape = RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(containerColor = cardBgColor),
-                        border = BorderStroke(1.dp, borderColor),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text(emp.fullName(), fontWeight = FontWeight.Bold, color = mainTextColor)
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(top = 4.dp)
-                                ) {
-                                    Text("Comisión: ${emp.comision}%", fontSize = 12.sp, color = secondaryTextColor)
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Surface(
-                                        color = if (emp.activa) Color(0xFFD1FAE5).copy(alpha = if (isDark) 0.15f else 1.0f) else Color(0xFFFEE2E2).copy(alpha = if (isDark) 0.15f else 1.0f),
-                                        shape = RoundedCornerShape(4.dp)
-                                    ) {
-                                        Text(
-                                            text = if (emp.activa) "ACTIVA" else "INACTIVA",
-                                            color = if (emp.activa) Color(0xFF047857) else Color(0xFFB91C1C),
-                                            fontSize = 9.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
+                    ListRow(
+                        modifier = Modifier.animateItem(),
+                        title = emp.fullName(),
+                        subtitle = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(top = 4.dp)
+                            ) {
+                                Text(
+                                    "Comisión: ${emp.comision}%",
+                                    style = AppTheme.typography.meta,
+                                    color = secondaryTextColor
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                StatusBadge(
+                                    text = if (emp.activa) "ACTIVA" else "INACTIVA",
+                                    tone = if (emp.activa) BadgeTone.Positive else BadgeTone.Negative
+                                )
                             }
-
-                            Row {
-                                IconButton(onClick = {
-                                    editTargetEmployee = emp
-                                    empName = emp.nombre
-                                    empLastName = emp.apellido
-                                    empCommission = emp.comision.toString()
-                                    empActive = emp.activa
-                                    empColor = emp.color
-                                }) {
-                                    Icon(Icons.Default.Edit, "Editar", tint = secondaryTextColor)
-                                }
-                                IconButton(onClick = { employeeToDelete = emp }) {
-                                    Icon(Icons.Default.Delete, "Eliminar", tint = Color(0xFFEF4444))
-                                }
-                            }
-                        }
-                    }
+                        },
+                        onEdit = {
+                            editTargetEmployee = emp
+                            empName = emp.nombre
+                            empLastName = emp.apellido
+                            empCommission = emp.comision.toString()
+                            empActive = emp.activa
+                            empColor = emp.color
+                        },
+                        onDelete = { employeeToDelete = emp },
+                        readOnly = isAdmin,
+                    )
                 }
             }
         }
@@ -174,12 +156,12 @@ fun PersonalTabContent(viewModel: SaaSViewModel) {
     // Modal dialogs
     if (showAddEmployeeDialog || editTargetEmployee != null) {
         val isEditing = editTargetEmployee != null
-        Dialog(onDismissRequest = {
+        AppDialog(onDismissRequest = {
             showAddEmployeeDialog = false
             editTargetEmployee = null
         }) {
             Card(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(AppTheme.dimens.dialogRadius),
                 colors = CardDefaults.cardColors(containerColor = cardBgColor),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -199,7 +181,7 @@ fun PersonalTabContent(viewModel: SaaSViewModel) {
                         onValueChange = { empName = it },
                         label = { Text("Nombre") },
                         colors = appTextFieldColors(),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(AppTheme.dimens.fieldRadius),
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -208,7 +190,7 @@ fun PersonalTabContent(viewModel: SaaSViewModel) {
                         onValueChange = { empLastName = it },
                         label = { Text("Apellido") },
                         colors = appTextFieldColors(),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(AppTheme.dimens.fieldRadius),
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -218,7 +200,7 @@ fun PersonalTabContent(viewModel: SaaSViewModel) {
                         label = { Text("Porcentaje Comisión (%)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                         colors = appTextFieldColors(),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(AppTheme.dimens.fieldRadius),
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -307,22 +289,13 @@ fun PersonalTabContent(viewModel: SaaSViewModel) {
     }
 
     if (employeeToDelete != null) {
-        AlertDialog(
-            onDismissRequest = { employeeToDelete = null },
-            title = { Text("Confirmar Eliminación") },
-            text = { Text("¿Deseas eliminar a ${employeeToDelete?.fullName()}?") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.deleteEmpleado(employeeToDelete!!.id)
-                        employeeToDelete = null
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFEF4444))
-                ) { Text("Eliminar") }
+        ConfirmDeleteDialog(
+            message = "¿Deseas eliminar a ${employeeToDelete?.fullName()}?",
+            onConfirm = {
+                viewModel.deleteEmpleado(employeeToDelete!!.id)
+                employeeToDelete = null
             },
-            dismissButton = {
-                TextButton(onClick = { employeeToDelete = null }) { Text("Cancelar") }
-            }
+            onDismiss = { employeeToDelete = null }
         )
     }
 }

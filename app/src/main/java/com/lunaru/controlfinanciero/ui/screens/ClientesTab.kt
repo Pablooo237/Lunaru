@@ -1,6 +1,7 @@
 package com.lunaru.controlfinanciero.ui.screens
 
 import androidx.compose.animation.*
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,8 +34,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.lunaru.controlfinanciero.data.*
+import com.lunaru.controlfinanciero.ui.components.ConfirmDeleteDialog
+import com.lunaru.controlfinanciero.ui.components.EmptyState
+import com.lunaru.controlfinanciero.ui.components.ListRow
+import com.lunaru.controlfinanciero.ui.components.SectionHeader
 import com.lunaru.controlfinanciero.ui.components.appTextFieldColors
+import com.lunaru.controlfinanciero.ui.theme.AppTheme
 import com.lunaru.controlfinanciero.viewmodel.SaaSViewModel
+import com.lunaru.controlfinanciero.ui.components.AppDialog
+import com.lunaru.controlfinanciero.ui.components.ShimmerList
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.*
@@ -44,6 +52,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 @Composable
 fun ClientesTabContent(viewModel: SaaSViewModel) {
     val clients by viewModel.clientes.collectAsState()
+    val isLoadingData by viewModel.isLoadingData.collectAsState()
+    val isAdmin by viewModel.isAdmin.collectAsState()
 
     var showAddClientDialog by remember { mutableStateOf(false) }
     var editTargetClient by remember { mutableStateOf<Cliente?>(null) }
@@ -61,79 +71,58 @@ fun ClientesTabContent(viewModel: SaaSViewModel) {
     val borderColor = MaterialTheme.colorScheme.outlineVariant
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text("Clientes Registrados", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = mainTextColor)
-                Text("Total: ${clients.size}", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
-            }
-            Button(
-                onClick = {
-                    cliName = ""
-                    cliLastName = ""
-                    cliCell = ""
-                    editTargetClient = null
-                    duplicateError = false
-                    showAddClientDialog = true
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Icon(Icons.Default.Add, "Agregar", tint = Color.White)
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Nuevo", color = Color.White)
-            }
-        }
+        SectionHeader(
+            title = "Clientes Registrados",
+            subtitle = "Total: ${clients.size}",
+            actionLabel = if (isAdmin) null else "Nuevo",
+            onAction = {
+                cliName = ""
+                cliLastName = ""
+                cliCell = ""
+                editTargetClient = null
+                duplicateError = false
+                showAddClientDialog = true
+            },
+        )
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(AppTheme.dimens.itemSpacing))
 
         if (clients.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("No hay clientes registrados aún.", color = secondaryTextColor)
+            if (isLoadingData) {
+                ShimmerList()
+            } else {
+                EmptyState(
+                    icon = Icons.Outlined.People,
+                    message = "No hay clientes registrados aún.\nRegistra a tu primera clienta con “Nuevo”.",
+                )
             }
         } else {
             LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(AppTheme.dimens.itemSpacing),
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(clients) { client ->
-                    Card(
-                        shape = RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(containerColor = cardBgColor),
-                        border = BorderStroke(1.dp, borderColor),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text(client.fullName(), fontWeight = FontWeight.Bold, color = mainTextColor)
-                                Text("Celular: ${client.celular}", fontSize = 12.sp, color = secondaryTextColor, modifier = Modifier.padding(top = 2.dp))
-                            }
-
-                            Row {
-                                IconButton(onClick = {
-                                    editTargetClient = client
-                                    cliName = client.nombre
-                                    cliLastName = client.apellido
-                                    cliCell = client.celular
-                                    showAddClientDialog = true
-                                }) {
-                                    Icon(Icons.Default.Edit, "Editar", tint = secondaryTextColor)
-                                }
-                                IconButton(onClick = { clientToDelete = client }) {
-                                    Icon(Icons.Default.Delete, "Eliminar", tint = Color(0xFFEF4444))
-                                }
-                            }
-                        }
-                    }
+                    ListRow(
+                        modifier = Modifier.animateItem(),
+                        title = client.fullName(),
+                        subtitle = {
+                            Text(
+                                "Celular: ${client.celular}",
+                                style = AppTheme.typography.meta,
+                                color = secondaryTextColor,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                        },
+                        onEdit = {
+                            editTargetClient = client
+                            cliName = client.nombre
+                            cliLastName = client.apellido
+                            cliCell = client.celular
+                            showAddClientDialog = true
+                        },
+                        onDelete = { clientToDelete = client },
+                        readOnly = isAdmin,
+                    )
                 }
             }
         }
@@ -141,12 +130,12 @@ fun ClientesTabContent(viewModel: SaaSViewModel) {
 
     if (showAddClientDialog) {
         val isEditing = editTargetClient != null
-        Dialog(onDismissRequest = {
+        AppDialog(onDismissRequest = {
             showAddClientDialog = false
             editTargetClient = null
         }) {
             Card(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(AppTheme.dimens.dialogRadius),
                 colors = CardDefaults.cardColors(containerColor = cardBgColor),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -167,7 +156,7 @@ fun ClientesTabContent(viewModel: SaaSViewModel) {
                         label = { Text("Nombre") },
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
                         colors = appTextFieldColors(),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(AppTheme.dimens.fieldRadius),
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -177,7 +166,7 @@ fun ClientesTabContent(viewModel: SaaSViewModel) {
                         label = { Text("Apellido") },
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
                         colors = appTextFieldColors(),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(AppTheme.dimens.fieldRadius),
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -187,11 +176,11 @@ fun ClientesTabContent(viewModel: SaaSViewModel) {
                         label = { Text("Número Celular") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
                         colors = appTextFieldColors(),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(AppTheme.dimens.fieldRadius),
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    if (duplicateError) {
+                    AnimatedVisibility(visible = duplicateError) {
                         Surface(
                             color = MaterialTheme.colorScheme.errorContainer,
                             shape = RoundedCornerShape(8.dp),
@@ -260,22 +249,13 @@ fun ClientesTabContent(viewModel: SaaSViewModel) {
     }
 
     if (clientToDelete != null) {
-        AlertDialog(
-            onDismissRequest = { clientToDelete = null },
-            title = { Text("Confirmar Eliminación") },
-            text = { Text("¿Deseas eliminar a ${clientToDelete?.fullName()}?") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.deleteCliente(clientToDelete!!.id)
-                        clientToDelete = null
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFEF4444))
-                ) { Text("Eliminar") }
+        ConfirmDeleteDialog(
+            message = "¿Deseas eliminar a ${clientToDelete?.fullName()}?",
+            onConfirm = {
+                viewModel.deleteCliente(clientToDelete!!.id)
+                clientToDelete = null
             },
-            dismissButton = {
-                TextButton(onClick = { clientToDelete = null }) { Text("Cancelar") }
-            }
+            onDismiss = { clientToDelete = null }
         )
     }
 }

@@ -1,4 +1,5 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.util.Properties
 
 plugins {
   alias(libs.plugins.android.application)
@@ -16,19 +17,42 @@ android {
     applicationId = "com.lunaru.controlfinanciero"
     minSdk = 24
     targetSdk = 35
-    versionCode = 1
-    versionName = "1.0"
+    // Overridable at build/release time: -PversionCode=5 -PversionName=1.5
+    versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 5
+    versionName = (project.findProperty("versionName") as String?) ?: "1.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    // GitHub repository "owner/name" (public) that hosts the latest signed APK.
+    // Configure with -PupdateRepo=owner/name, the UPDATE_REPO env var, or gradle.properties.
+    val updateRepo = (project.findProperty("updateRepo") as String?)
+      ?: System.getenv("UPDATE_REPO")
+      ?: "usuario/control-financiero-releases"
+    buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
   }
+
+  // Signing credentials, read (in order) from keystore.properties (gitignored,
+  // recommended), environment variables, then defaults.
+  val keystorePropsFile = rootProject.file("keystore.properties")
+  val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) keystorePropsFile.inputStream().use { load(it) }
+  }
+  fun signingValue(propKey: String, envKey: String, fallback: String? = null): String? =
+    keystoreProps.getProperty(propKey)?.takeIf { it.isNotBlank() }
+      ?: System.getenv(envKey)?.takeIf { it.isNotBlank() }
+      ?: fallback
+
+  val releaseKeystoreFile = file(
+    signingValue("storeFile", "KEYSTORE_PATH", "$rootDir/my-upload-key.jks")!!,
+  )
+  val releaseKeyAlias = signingValue("keyAlias", "KEY_ALIAS", "upload")!!
 
   signingConfigs {
     create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "$rootDir/my-upload-key.jks"
-      storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = "upload"
-      keyPassword = System.getenv("KEY_PASSWORD")
+      storeFile = releaseKeystoreFile
+      storePassword = signingValue("storePassword", "STORE_PASSWORD")
+      keyAlias = releaseKeyAlias
+      keyPassword = signingValue("keyPassword", "KEY_PASSWORD")
     }
     create("debugConfig") {
       storeFile = file("$rootDir/debug.keystore")
@@ -44,7 +68,11 @@ android {
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      // signingConfig = signingConfigs.getByName("release")
+      // Sign release builds with the upload keystore when it is available.
+      // Required so in-app updates install over the previous version (same signing key).
+      if (releaseKeystoreFile.exists()) {
+        signingConfig = signingConfigs.getByName("release")
+      }
     }
     debug {
       // signingConfig = signingConfigs.getByName("debugConfig")
@@ -63,6 +91,7 @@ android {
     compose = true
     buildConfig = true
   }
+
   testOptions {
     unitTests {
       isIncludeAndroidResources = true
@@ -103,6 +132,9 @@ dependencies {
   implementation(libs.androidx.navigation.compose)
   implementation(libs.androidx.work.runtime)
   implementation(libs.androidx.fragment.ktx)
+  implementation(libs.firebase.appcheck)
+  // Play Integrity only on release; debug builds use the debug provider.
+  releaseImplementation(libs.firebase.appcheck.playintegrity)
   implementation(libs.firebase.auth)
   implementation(libs.firebase.firestore)
   implementation(libs.kotlinx.coroutines.android)
@@ -121,4 +153,8 @@ dependencies {
   androidTestImplementation(libs.androidx.runner)
   debugImplementation(libs.androidx.compose.ui.test.manifest)
   debugImplementation(libs.androidx.compose.ui.tooling)
+  // App Check debug provider: prints a token in Logcat to register in the Firebase
+  // console. Used for debug builds on emulators/physical test devices, where Play
+  // Integrity is unavailable.
+  debugImplementation(libs.firebase.appcheck.debug)
 }
