@@ -1,5 +1,6 @@
 package com.lunaru.controlfinanciero.ui.screens
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -38,6 +39,137 @@ import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.*
 import com.lunaru.controlfinanciero.ui.theme.AppTheme
+
+/** Fila del formulario para un método adicional del pago dividido. */
+private data class SplitPaymentInput(
+    val metodo: String = "",
+    val montoText: String = "",
+)
+
+private fun SplitPaymentInput.montoCents(): Long =
+    Money.toCents(Caja.parseMonto(montoText) ?: 0.0)
+
+/** Acepta solo montos válidos: dígitos y hasta dos decimales (coma o punto). */
+private fun filterPaymentAmountInput(raw: String): String {
+    val out = StringBuilder()
+    var decimals = -1
+    raw.forEach { char ->
+        when {
+            char.isDigit() && (decimals < 0 || decimals < 2) -> {
+                out.append(char)
+                if (decimals >= 0) decimals++
+            }
+            (char == '.' || char == ',') && decimals < 0 && out.isNotEmpty() -> {
+                out.append('.')
+                decimals = 0
+            }
+        }
+    }
+    return out.toString()
+}
+
+/**
+ * Fila simétrica del pago: método + monto (+ borrar). El método principal usa
+ * un monto de solo lectura y ocupa el espacio del botón para quedar alineado.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PaymentRow(
+    metodo: String,
+    montoText: String,
+    montoLabel: String,
+    metodoIsError: Boolean,
+    montoIsError: Boolean,
+    expanded: Boolean,
+    options: List<String>,
+    onExpandedChange: () -> Unit,
+    onSelectMetodo: (String) -> Unit,
+    onMontoChange: (String) -> Unit,
+    onRemove: (() -> Unit)?,
+    fieldColors: TextFieldColors,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ExposedDropdownMenuBox(
+            expanded = expanded,
+            onExpandedChange = { onExpandedChange() },
+            modifier = Modifier.weight(1.5f),
+        ) {
+            OutlinedTextField(
+                readOnly = true,
+                value = metodo,
+                onValueChange = {},
+                label = { Text("Método") },
+                placeholder = { Text("Elegir") },
+                isError = metodoIsError,
+                trailingIcon = {
+                    ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
+                },
+                colors = fieldColors,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                shape = RoundedCornerShape(12.dp),
+                singleLine = true,
+            )
+            ExposedDropdownMenu(
+                expanded = expanded,
+                onDismissRequest = onExpandedChange,
+            ) {
+                if (options.isEmpty()) {
+                    Text(
+                        text = "Sin métodos disponibles",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    )
+                }
+                options.forEach { met ->
+                    DropdownMenuItem(
+                        text = { Text(met) },
+                        onClick = { onSelectMetodo(met) },
+                    )
+                }
+            }
+        }
+
+        OutlinedTextField(
+            value = montoText,
+            onValueChange = onMontoChange,
+            label = { Text(montoLabel) },
+            placeholder = { Text("0.00") },
+            prefix = { Text("$") },
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Decimal,
+                imeAction = ImeAction.Done,
+            ),
+            colors = fieldColors,
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(12.dp),
+            singleLine = true,
+            isError = montoIsError,
+        )
+
+        if (onRemove != null) {
+            IconButton(
+                onClick = onRemove,
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Delete,
+                    contentDescription = "Quitar ${metodo.ifBlank { "método" }}",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            Spacer(modifier = Modifier.width(40.dp))
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -94,6 +226,9 @@ fun IncomeFormContent(
     var extraMontoInput by remember { mutableStateOf("") }
     var selectedEmployee by remember { mutableStateOf("") }
     var selectedPayment by remember { mutableStateOf("") }
+    var primaryMontoText by remember { mutableStateOf("") }
+    var splitPayments by remember { mutableStateOf(listOf<SplitPaymentInput>()) }
+    var splitPaymentMenuIndex by remember { mutableStateOf(-1) }
     var note by remember { mutableStateOf("") }
     
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -122,6 +257,49 @@ fun IncomeFormContent(
     val serviceMontoVal = serviceMontoInput.toDoubleOrNull() ?: 0.0
     val manualExtraVal = remember(extraMontoInput) { extraMontoInput.toDoubleOrNull() ?: 0.0 }
     val totalVal = serviceMontoVal + extraServiceMonto + manualExtraVal
+
+    // Pago dividido: cada método aporta un monto explícito. La app solo suma
+    // y compara contra el total; ningún método se calcula restando del otro.
+    val totalCents = Money.toCents(totalVal)
+    val splitCents = splitPayments.sumOf { it.montoCents() }
+    val primaryCents = if (splitPayments.isEmpty()) {
+        totalCents
+    } else {
+        Money.toCents(Caja.parseMonto(primaryMontoText) ?: 0.0)
+    }
+    val pagadoCents = primaryCents + splitCents
+    val diferenciaCents = totalCents - pagadoCents
+    val splitError: String? = if (splitPayments.isEmpty()) {
+        null
+    } else when {
+        selectedPayment.isBlank() ->
+            "Seleccioná el método principal."
+        primaryCents <= 0L ->
+            "Ingresá el monto del método principal."
+        splitPayments.any { it.metodo.isBlank() } ->
+            "Seleccioná el método de cada pago adicional."
+        splitPayments.any { (Caja.parseMonto(it.montoText) ?: 0.0) <= 0.0 } ->
+            "Cada pago adicional debe tener un monto mayor a 0."
+        splitPayments.any { it.metodo.equals(selectedPayment, ignoreCase = true) } ->
+            "Ese método ya es el pago principal."
+        splitPayments.map { it.metodo.trim().lowercase() }.toSet().size != splitPayments.size ->
+            "No podés repetir el mismo método de pago."
+        diferenciaCents < 0L ->
+            "Sobran ${formatCurrency.format(Money.fromCents(-diferenciaCents))}. " +
+                "La suma es ${formatCurrency.format(Money.fromCents(pagadoCents))} " +
+                "de ${formatCurrency.format(Money.fromCents(totalCents))}."
+        diferenciaCents > 0L ->
+            "Faltan ${formatCurrency.format(Money.fromCents(diferenciaCents))}. " +
+                "La suma es ${formatCurrency.format(Money.fromCents(pagadoCents))} " +
+                "de ${formatCurrency.format(Money.fromCents(totalCents))}."
+        else -> null
+    }
+    val canAddSplitPayment = paymentMethods.size > (splitPayments.size + 1)
+    // En modo dividido el método principal no debe ofrecer uno ya usado abajo.
+    val primaryMethodOptions = paymentMethods.filter { candidate ->
+        candidate.equals(selectedPayment, ignoreCase = true) ||
+            splitPayments.none { it.metodo.equals(candidate, ignoreCase = true) }
+    }
 
     Text(
         text = "Registrar un Ingreso (Venta de Servicio)",
@@ -384,59 +562,207 @@ fun IncomeFormContent(
     Spacer(modifier = Modifier.height(12.dp))
 
     // Method Payment Selector (mandatory: never save an income without it)
-    ExposedDropdownMenuBox(
-        expanded = paymentExpanded,
-        onExpandedChange = { paymentExpanded = !paymentExpanded },
-        modifier = Modifier.fillMaxWidth(),
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        OutlinedTextField(
-            readOnly = true,
-            value = selectedPayment,
-            onValueChange = {},
-            label = { Text("Método de Pago *") },
-            isError = showError && selectedPayment.isBlank(),
-            supportingText = when {
-                paymentMethods.isEmpty() -> {
-                    {
+        if (splitPayments.isEmpty()) {
+            ExposedDropdownMenuBox(
+                expanded = paymentExpanded,
+                onExpandedChange = { paymentExpanded = !paymentExpanded },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                OutlinedTextField(
+                    readOnly = true,
+                    value = selectedPayment,
+                    onValueChange = {},
+                    label = { Text("Método de Pago *") },
+                    isError = showError && selectedPayment.isBlank(),
+                    supportingText = when {
+                        paymentMethods.isEmpty() -> {
+                            {
+                                Text(
+                                    "No hay métodos de pago. Cargalos en Gestión ▸ Pagos",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        showError && selectedPayment.isBlank() -> {
+                            { Text("El método de pago es obligatorio", color = MaterialTheme.colorScheme.error) }
+                        }
+                        else -> null
+                    },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = paymentExpanded) },
+                    colors = fieldColors,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                    shape = RoundedCornerShape(12.dp),
+                    singleLine = true,
+                )
+                ExposedDropdownMenu(
+                    expanded = paymentExpanded,
+                    onDismissRequest = { paymentExpanded = false },
+                ) {
+                    if (paymentMethods.isEmpty()) {
                         Text(
-                            "No hay métodos de pago. Cargalos en Gestión ▸ Pagos",
+                            text = "Sin métodos de pago disponibles",
+                            fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        )
+                    }
+                    paymentMethods.forEach { met ->
+                        DropdownMenuItem(
+                            text = { Text(met) },
+                            onClick = {
+                                selectedPayment = met
+                                paymentExpanded = false
+                                showError = false
+                            },
                         )
                     }
                 }
-                showError && selectedPayment.isBlank() -> {
-                    { Text("El método de pago es obligatorio", color = MaterialTheme.colorScheme.error) }
-                }
-                else -> null
-            },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = paymentExpanded) },
-            colors = fieldColors,
-            modifier = Modifier
-                .fillMaxWidth()
-                .menuAnchor(MenuAnchorType.PrimaryNotEditable),
-            shape = RoundedCornerShape(12.dp),
-            singleLine = true,
-        )
-        ExposedDropdownMenu(
-            expanded = paymentExpanded,
-            onDismissRequest = { paymentExpanded = false },
-        ) {
-            if (paymentMethods.isEmpty()) {
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "Sin métodos de pago disponibles",
-                    fontSize = 13.sp,
+                    text = "Pago dividido",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                )
+                Text(
+                    text = "Ingresá el monto de cada método. La suma debe dar el total.",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            paymentMethods.forEach { met ->
-                DropdownMenuItem(
-                    text = { Text(met) },
-                    onClick = {
-                        selectedPayment = met
-                        paymentExpanded = false
-                        showError = false
+
+            PaymentRow(
+                metodo = selectedPayment,
+                montoText = primaryMontoText,
+                montoLabel = "Monto",
+                metodoIsError = showError && selectedPayment.isBlank(),
+                montoIsError = showError && primaryCents <= 0L,
+                expanded = paymentExpanded,
+                options = primaryMethodOptions,
+                onExpandedChange = { paymentExpanded = !paymentExpanded },
+                onSelectMetodo = { met ->
+                    selectedPayment = met
+                    paymentExpanded = false
+                    showError = false
+                },
+                onMontoChange = { primaryMontoText = filterPaymentAmountInput(it) },
+                onRemove = null,
+                fieldColors = fieldColors,
+            )
+
+            splitPayments.forEachIndexed { index, row ->
+                val options = paymentMethods.filter { candidate ->
+                    candidate.equals(row.metodo, ignoreCase = true) ||
+                        (!candidate.equals(selectedPayment, ignoreCase = true) &&
+                            splitPayments.withIndex().none { (otherIndex, other) ->
+                                otherIndex != index && other.metodo.equals(candidate, ignoreCase = true)
+                            })
+                }
+                PaymentRow(
+                    metodo = row.metodo,
+                    montoText = row.montoText,
+                    montoLabel = "Monto",
+                    metodoIsError = showError && row.metodo.isBlank(),
+                    montoIsError = showError && (Caja.parseMonto(row.montoText) ?: 0.0) <= 0.0,
+                    expanded = splitPaymentMenuIndex == index,
+                    options = options,
+                    onExpandedChange = {
+                        splitPaymentMenuIndex = if (splitPaymentMenuIndex == index) -1 else index
                     },
+                    onSelectMetodo = { met ->
+                        splitPayments = splitPayments.toMutableList().also {
+                            it[index] = it[index].copy(metodo = met)
+                        }
+                        splitPaymentMenuIndex = -1
+                    },
+                    onMontoChange = { value ->
+                        splitPayments = splitPayments.toMutableList().also {
+                            it[index] = it[index].copy(montoText = filterPaymentAmountInput(value))
+                        }
+                    },
+                    onRemove = {
+                        val updated = splitPayments.filterIndexed { i, _ -> i != index }
+                        splitPayments = updated
+                        if (updated.isEmpty()) primaryMontoText = ""
+                        splitPaymentMenuIndex = -1
+                    },
+                    fieldColors = fieldColors,
+                )
+            }
+
+            if (splitError == null) {
+                Row(
+                    modifier = Modifier.padding(top = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = null,
+                        tint = AppTheme.colors.positive,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = "Suma ${formatCurrency.format(Money.fromCents(pagadoCents))} · " +
+                            "Total ${formatCurrency.format(Money.fromCents(totalCents))}",
+                        fontSize = 12.sp,
+                        color = AppTheme.colors.positive,
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.padding(top = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.WarningAmber,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = splitError,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+
+        if (canAddSplitPayment) {
+            OutlinedButton(
+                onClick = {
+                    if (splitPayments.isEmpty() && totalCents > 0L) {
+                        primaryMontoText = String.format(Locale.US, "%.2f", Money.fromCents(totalCents))
+                    }
+                    splitPayments = splitPayments + SplitPaymentInput()
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Agregar método de pago",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
                 )
             }
         }
@@ -470,7 +796,7 @@ fun IncomeFormContent(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(text = "Desglose Total:", fontSize = 11.sp, color = AppTheme.colors.onPositiveContainer)
                 val extraText = if ((extraServiceMonto > 0) && (manualExtraVal > 0)) {
                     "${formatCurrency.format(extraServiceMonto)} + ${formatCurrency.format(manualExtraVal)}"
@@ -485,8 +811,15 @@ fun IncomeFormContent(
                     fontSize = 11.sp,
                     color = AppTheme.colors.onPositiveContainer,
                 )
+                val paymentSummary = buildList {
+                    if (selectedPayment.isNotBlank()) add(selectedPayment)
+                    splitPayments.forEach { row ->
+                        if (row.metodo.isNotBlank()) add(row.metodo)
+                    }
+                }.joinToString(" · ").ifBlank { "No seleccionado" }
+                val paymentLabel = if (splitPayments.isEmpty()) "Método" else "Métodos"
                 Text(
-                    text = "Método: ${selectedPayment.ifBlank { "No seleccionado" }}",
+                    text = "$paymentLabel: $paymentSummary",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = AppTheme.colors.onPositiveContainer,
@@ -506,13 +839,30 @@ fun IncomeFormContent(
 
     Button(
         onClick = {
-            if ((serviceMontoVal > 0) && selectedServices.isNotEmpty() && selectedEmployee.isNotBlank() && selectedPayment.isNotBlank()) {
+            val pagos = buildList {
+                if (selectedPayment.isNotBlank() && primaryCents > 0L) {
+                    add(PagoParcial(selectedPayment, Money.fromCents(primaryCents)))
+                }
+                splitPayments.forEach { row ->
+                    val monto = Caja.parseMonto(row.montoText) ?: 0.0
+                    if (row.metodo.isNotBlank() && monto > 0.0) {
+                        add(PagoParcial(row.metodo.trim(), monto))
+                    }
+                }
+            }
+            val pagosValidos = pagos.isNotEmpty() &&
+                pagos.map { it.metodo.trim().lowercase() }.toSet().size == pagos.size &&
+                Pagos.sumaCents(pagos) == totalCents
+
+            if ((serviceMontoVal > 0) && selectedServices.isNotEmpty() && selectedEmployee.isNotBlank() &&
+                selectedPayment.isNotBlank() && splitError == null && pagosValidos
+            ) {
                 val servicesCombined = selectedServices.joinToString(" + ")
                 viewModel.saveIncome(
                     servicio = if (selectedExtraService != null) "$servicesCombined + $selectedExtraService" else servicesCombined,
                     extra = extraServiceMonto + manualExtraVal,
                     empleado = selectedEmployee,
-                    metodoPago = selectedPayment,
+                    pagos = pagos,
                     nota = note,
                     montoBase = serviceMontoVal,
                     timestamp = selectedDate.time,

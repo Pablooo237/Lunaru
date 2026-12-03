@@ -101,6 +101,39 @@ class CajaTest {
     }
 
     @Test
+    fun `split payment only counts the cash part in the cash drawer`() {
+        val day = millisAt(2026, 10, 20)
+        val resumen = Caja.resumenDia(
+            listOf(
+                Transaccion(
+                    tipo = "INGRESOS",
+                    monto = 15.0,
+                    extra = 2.0,
+                    metodoPago = "Efectivo",
+                    pagos = listOf(
+                        PagoParcial("Efectivo", 15.0),
+                        PagoParcial("Transferencia", 2.0),
+                    ),
+                    timestamp = day,
+                ),
+            ),
+            "2026-11-20",
+            cashMethods,
+        )
+
+        assertEquals(1700L, resumen.totalIngresosCents)
+        assertEquals(1500L, resumen.efectivoIngresosCents)
+        assertEquals(1, resumen.cantidadMovimientos)
+
+        val efectivo = resumen.metodos.first { it.metodo == "Efectivo" }
+        val transferencia = resumen.metodos.first { it.metodo == "Transferencia" }
+        assertEquals(1500L, efectivo.ingresosCents)
+        assertEquals(200L, transferencia.ingresosCents)
+        assertTrue(efectivo.esEfectivo)
+        assertFalse(transferencia.esEfectivo)
+    }
+
+    @Test
     fun `esperado adds the opening float and difference is counted minus expected`() {
         val resumen = ResumenDia(
             fecha = "2026-11-20",

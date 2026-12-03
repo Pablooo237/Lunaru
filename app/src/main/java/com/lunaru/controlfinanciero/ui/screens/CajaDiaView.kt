@@ -49,6 +49,7 @@ import com.lunaru.controlfinanciero.data.Caja
 import com.lunaru.controlfinanciero.data.CierreCaja
 import com.lunaru.controlfinanciero.data.DayKey
 import com.lunaru.controlfinanciero.data.Money
+import com.lunaru.controlfinanciero.data.Pagos
 import com.lunaru.controlfinanciero.data.Transaccion
 import com.lunaru.controlfinanciero.ui.components.AppCard
 import com.lunaru.controlfinanciero.ui.components.BadgeTone
@@ -556,7 +557,7 @@ private fun MovimientoRow(trans: Transaccion, formatter: NumberFormat) {
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = "${trans.metodoPago.ifBlank { "No especificado" }} · ${sdfHora.format(Date(trans.timestamp))}",
+                text = "${Pagos.resumenCorto(trans)} · ${sdfHora.format(Date(trans.timestamp))}",
                 style = AppTheme.typography.meta,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

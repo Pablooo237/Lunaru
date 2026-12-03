@@ -275,14 +275,28 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
     fun normalizeEcuadorPhone(raw: String): String? = Phone.normalizeEcuadorPhone(raw)
 
     // --- TRANSACTION ACTIONS ---
-    fun saveIncome(servicio: String, extra: Double, empleado: String, metodoPago: String, nota: String, montoBase: Double, timestamp: Long = 0L) {
-        // Payment method is mandatory so it never shows up as "No especificado".
-        if (metodoPago.isBlank()) {
+    fun saveIncome(servicio: String, extra: Double, empleado: String, pagos: List<PagoParcial>, nota: String, montoBase: Double, timestamp: Long = 0L) {
+        // El pago puede estar dividido, pero siempre debe identificar métodos y
+        // sumar exactamente el total (base + extra).
+        val totalCents = Money.toCents(montoBase) + Money.toCents(extra)
+        val problema = when {
+            pagos.isEmpty() -> "El método de pago es obligatorio."
+            pagos.any { it.metodo.isBlank() } -> "Seleccioná un método para cada pago."
+            pagos.any { !it.monto.isFinite() || it.monto <= 0.0 } ->
+                "Cada método de pago debe tener un monto mayor a 0."
+            pagos.map { it.metodo.trim().lowercase() }.toSet().size != pagos.size ->
+                "No podés repetir el mismo método de pago."
+            Pagos.sumaCents(pagos) != totalCents ->
+                "Los montos de los métodos de pago deben sumar el total."
+            else -> null
+        }
+        if (problema != null) {
             viewModelScope.launch {
-                _events.emit(AppEvent.Error("El método de pago es obligatorio."))
+                _events.emit(AppEvent.Error(problema))
             }
             return
         }
+
         val trans = Transaccion(
             tipo = "INGRESOS",
             concepto = "Servicio: $servicio",
@@ -290,9 +304,11 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
             monto = montoBase,
             extra = extra,
             empleado = empleado,
-            metodoPago = metodoPago,
+            // Compatibilidad: las versiones viejas solo leen `metodoPago`.
+            metodoPago = pagos.maxByOrNull { Money.toCents(it.monto) }?.metodo ?: "",
             nota = nota,
             timestamp = timestamp,
+            pagos = pagos,
         )
         launchOp("Ingreso registrado con éxito") {
             repository.addTransaccion(trans)
@@ -613,22 +629,8 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
                 MonthKey.matches(it.timestamp, currentMonthStr)
             } catch (_: Exception) { false }
         }
-
-        val breakdown = mutableMapOf<String, Long>()
-        monthlyTrans.forEach { trans ->
-            val met = trans.metodoPago.ifBlank { "No especificado" }
-            val amountCents = if (trans.tipo == "INGRESOS") {
-                Money.incomeCents(trans)
-            } else {
-                -Money.expenseCents(trans)
-            }
-            breakdown[met] = (breakdown[met] ?: 0L) + amountCents
-        }
-        breakdown.entries.asSequence()
-            .map { it.key to Money.fromCents(it.value) }
-            .sortedByDescending { it.second }
-            .toList()
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        Pagos.balancePorMetodo(monthlyTrans)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList<BalanceMetodo>())
 
     // 3. Employee Commission Summary (Filtered by selected month)
     // - Commission earned: base service monto * commission%
@@ -744,8 +746,8 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
             // Employee match
             val matchesEmployee = emp == "TODOS" || trans.empleado == emp
 
-            // Payment match
-            val matchesPayment = payment == "TODOS" || trans.metodoPago == payment
+            // Payment match: a split sale matches any of its methods.
+            val matchesPayment = payment == "TODOS" || Pagos.usaMetodo(trans, payment)
 
             // Date or Month match
             val matchesDateOrMonth = if (date != null) {

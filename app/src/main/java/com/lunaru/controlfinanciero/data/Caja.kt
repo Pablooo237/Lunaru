@@ -32,34 +32,46 @@ object Caja {
         val porMetodo = linkedMapOf<String, MetodoResumen>()
 
         delDia.forEach { trans ->
-            val metodo = trans.metodoPago.ifBlank { "No especificado" }
             val esIngreso = trans.tipo == "INGRESOS"
             val monto = if (esIngreso) Money.incomeCents(trans) else Money.expenseCents(trans)
-            val efectivo = esEfectivo(metodo, cashMethods)
-
             if (esIngreso) {
                 totalIngresos += monto
-                if (efectivo) efectivoIngresos += monto
             } else {
                 totalEgresos += monto
-                if (efectivo) efectivoEgresos += monto
             }
 
-            val actual = porMetodo[metodo]
-            porMetodo[metodo] = if (actual == null) {
-                MetodoResumen(
-                    metodo = metodo,
-                    ingresosCents = if (esIngreso) monto else 0L,
-                    egresosCents = if (esIngreso) 0L else monto,
-                    cantidad = 1,
-                    esEfectivo = efectivo,
-                )
-            } else {
-                actual.copy(
-                    ingresosCents = actual.ingresosCents + if (esIngreso) monto else 0L,
-                    egresosCents = actual.egresosCents + if (esIngreso) 0L else monto,
-                    cantidad = actual.cantidad + 1,
-                )
+            // Un pago dividido reparte el mismo movimiento entre varios métodos:
+            // solo la parte en efectivo entra al arqueo, y cada método suma su parte.
+            val pagos = Pagos.efectivos(trans).ifEmpty {
+                listOf(PagoParcial(trans.metodoPago.ifBlank { "No especificado" }, 0.0))
+            }
+            pagos.forEach { pago ->
+                val metodo = pago.metodo.ifBlank { "No especificado" }
+                val montoPago = Money.toCents(pago.monto)
+                val efectivo = esEfectivo(metodo, cashMethods)
+
+                if (esIngreso) {
+                    if (efectivo) efectivoIngresos += montoPago
+                } else {
+                    if (efectivo) efectivoEgresos += montoPago
+                }
+
+                val actual = porMetodo[metodo]
+                porMetodo[metodo] = if (actual == null) {
+                    MetodoResumen(
+                        metodo = metodo,
+                        ingresosCents = if (esIngreso) montoPago else 0L,
+                        egresosCents = if (esIngreso) 0L else montoPago,
+                        cantidad = 1,
+                        esEfectivo = efectivo,
+                    )
+                } else {
+                    actual.copy(
+                        ingresosCents = actual.ingresosCents + if (esIngreso) montoPago else 0L,
+                        egresosCents = actual.egresosCents + if (esIngreso) 0L else montoPago,
+                        cantidad = actual.cantidad + 1,
+                    )
+                }
             }
         }
 

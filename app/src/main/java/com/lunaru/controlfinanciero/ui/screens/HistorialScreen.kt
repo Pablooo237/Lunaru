@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Cancel
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,9 +23,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.lunaru.controlfinanciero.data.Pagos
 import com.lunaru.controlfinanciero.data.Transaccion
 import com.lunaru.controlfinanciero.ui.components.ConfirmDeleteDialog
 import com.lunaru.controlfinanciero.ui.components.DatePickerDialogCustom
@@ -355,6 +358,8 @@ fun HistorialScreen(
                     items(filteredList) { trans ->
                         val isIngreso = trans.tipo == "INGRESOS"
                         val totalAmount = if (isIngreso) (trans.monto + trans.extra) else trans.monto
+                        val pagos = Pagos.efectivos(trans)
+                        val esDividido = pagos.size > 1
 
                         Card(
                             shape = RoundedCornerShape(24.dp),
@@ -390,19 +395,15 @@ fun HistorialScreen(
                                             Spacer(modifier = Modifier.width(6.dp))
 
                                             Text(
-                                                text = trans.metodoPago,
+                                                text = if (esDividido) {
+                                                    Pagos.resumenConMontos(trans) { formatCurrency.format(it) }
+                                                } else {
+                                                    Pagos.resumenCorto(trans)
+                                                },
                                                 style = AppTheme.typography.meta,
-                                                color = secondaryTextColor
+                                                color = secondaryTextColor,
+                                                modifier = Modifier.weight(1f, fill = false),
                                             )
-
-                                            if (trans.empleado.isNotBlank()) {
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text(
-                                                    text = "•  ${trans.empleado}",
-                                                    style = AppTheme.typography.meta,
-                                                    color = MaterialTheme.colorScheme.primary
-                                                )
-                                            }
                                         }
                                     }
 
@@ -457,13 +458,48 @@ fun HistorialScreen(
                                     ""
                                 }
 
-                                if (dateFormatted.isNotBlank()) {
-                                    Text(
-                                        text = dateFormatted,
-                                        fontSize = 10.sp,
-                                        color = secondaryTextColor,
-                                        modifier = Modifier.align(Alignment.End).padding(top = 4.dp)
-                                    )
+                                if (trans.empleado.isNotBlank() || dateFormatted.isNotBlank()) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        if (trans.empleado.isNotBlank()) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.weight(1f, fill = false),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Person,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(13.dp),
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(
+                                                    text = trans.empleado,
+                                                    style = AppTheme.typography.meta,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        } else {
+                                            Spacer(modifier = Modifier.weight(1f))
+                                        }
+
+                                        if (dateFormatted.isNotBlank()) {
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = dateFormatted,
+                                                fontSize = 10.sp,
+                                                color = secondaryTextColor,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }

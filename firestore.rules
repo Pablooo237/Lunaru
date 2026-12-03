@@ -126,6 +126,8 @@ service cloud.firestore {
             && data.extra is number && data.extra >= 0 && data.extra <= 1000000000
             && data.empleado is string && data.empleado.size() <= 160
             && data.metodoPago is string && data.metodoPago.size() > 0 && data.metodoPago.size() <= 100
+            && (!data.keys().hasAny(['pagos'])
+              || (data.pagos is list && data.pagos.size() <= 10))
             && data.nota is string && data.nota.size() <= 1000
             && data.timestamp is int && data.timestamp >= 0;
         }

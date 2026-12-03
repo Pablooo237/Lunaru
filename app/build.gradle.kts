@@ -17,9 +17,9 @@ android {
     applicationId = "com.lunaru.controlfinanciero"
     minSdk = 24
     targetSdk = 35
-    // Overridable at build/release time: -PversionCode=5 -PversionName=1.5
-    versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 5
-    versionName = (project.findProperty("versionName") as String?) ?: "1.1"
+    // Overridable at build/release time: -PversionCode=6 -PversionName=1.2
+    versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 6
+    versionName = (project.findProperty("versionName") as String?) ?: "1.2"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

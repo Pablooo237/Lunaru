@@ -42,6 +42,12 @@ data class Cita(
     var timestamp: Long = 0L // Scheduling timestamp
 )
 
+/** Un pago parcial dentro de una transacción dividida entre varios métodos. */
+data class PagoParcial(
+    var metodo: String = "",
+    var monto: Double = 0.0,
+)
+
 data class Transaccion(
     var id: String = "",
     var tipo: String = "", // "INGRESOS" or "EGRESOS"
@@ -50,9 +56,12 @@ data class Transaccion(
     var monto: Double = 0.0,
     var extra: Double = 0.0, // Additional amount for ingress
     var empleado: String = "", // Associated employee
-    var metodoPago: String = "", // Cash, Transfer, etc.
+    var metodoPago: String = "", // Cash, Transfer, etc. (legacy/primary method)
     var nota: String = "",
-    var timestamp: Long = 0L // System timestamp when created
+    var timestamp: Long = 0L, // System timestamp when created
+    // Desglose cuando una venta se pagó con más de un método. Vacío en
+    // transacciones viejas: en ese caso se usa `metodoPago` como siempre.
+    var pagos: List<PagoParcial> = emptyList(),
 )
 
 data class Empleado(

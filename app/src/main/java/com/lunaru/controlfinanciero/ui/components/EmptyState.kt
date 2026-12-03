@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
@@ -31,7 +32,7 @@ fun EmptyState(
 ) {
     Column(
         modifier = modifier
-            .then(if (fill) Modifier.fillMaxSize() else Modifier)
+            .then(if (fill) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
             .padding(vertical = if (fill) 40.dp else 8.dp, horizontal = if (fill) 24.dp else 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,

@@ -513,7 +513,7 @@ fun DashboardScreen(
                                         .background(chipBgColor, RoundedCornerShape(12.dp))
                                         .padding(12.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
+                                    verticalAlignment = Alignment.Top,
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
@@ -553,6 +553,7 @@ fun DashboardScreen(
                                     Surface(
                                         color = MaterialTheme.colorScheme.primaryContainer,
                                         shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier.padding(top = 2.dp),
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -593,7 +594,7 @@ fun DashboardScreen(
                         } else {
                             EmptyState(
                                 icon = Icons.Default.EventNote,
-                                message = "No hay más citas para hoy",
+                                message = "No hay citas para hoy",
                                 fill = false,
                             )
                         }
@@ -636,24 +637,17 @@ fun DashboardScreen(
                             }
                         } else if (paymentMethodsBreakdown.isEmpty()) {
                             EmptyState(
-                                    icon = Icons.Default.ReceiptLong,
-                                    message = "No hay transacciones registradas este mes.",
-                                    fill = false,
-                                )
+                                icon = Icons.Default.ReceiptLong,
+                                message = "No hay transacciones registradas este mes.",
+                                fill = false,
+                            )
                         } else {
                             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                paymentMethodsBreakdown.forEach { (method, totalAmount) ->
-                                    // Income/expenses for this method, within the selected month
-                                    val methodTransactions = transacciones.filter {
-                                        it.metodoPago.equals(method, ignoreCase = true) &&
-                                            MonthKey.matches(it.timestamp, selectedMonth)
-                                    }
-                                    val income = Money.fromCents(
-                                        methodTransactions.asSequence().filter { it.tipo == "INGRESOS" }.sumOf { Money.incomeCents(it) }
-                                    )
-                                    val expenses = Money.fromCents(
-                                        methodTransactions.asSequence().filter { it.tipo == "EGRESOS" }.sumOf { Money.expenseCents(it) }
-                                    )
+                                paymentMethodsBreakdown.forEach { balance ->
+                                    val method = balance.metodo
+                                    val totalAmount = Money.fromCents(balance.netoCents)
+                                    val income = Money.fromCents(balance.ingresosCents)
+                                    val expenses = Money.fromCents(balance.egresosCents)
 
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -702,7 +696,7 @@ fun DashboardScreen(
                                         }
                                     }
 
-                                    if (method != paymentMethodsBreakdown.last().first) {
+                                    if (balance != paymentMethodsBreakdown.last()) {
                                         HorizontalDivider(color = borderColor.copy(alpha = 0.5f), thickness = 0.5.dp)
                                     }
                                 }
@@ -741,7 +735,7 @@ fun DashboardScreen(
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
 
                         if (isLoadingData) {
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
