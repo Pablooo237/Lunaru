@@ -58,6 +58,9 @@ App Android de gestión financiera y de citas para negocios (salones/estética).
 
 ## Caja (arqueo y cierres)
 
+> Guía rápida para el equipo: [Markdown](docs/GUIA-CAJA.md) · [PDF](docs/GUIA-CAJA.pdf)
+> Versión de referencia (sin el guion de capacitación): [Markdown](docs/GUIA-CAJA-REFERENCIA.md) · [PDF](docs/GUIA-CAJA-REFERENCIA.pdf)
+
 - La barra inferior tiene **Inicio · Citas · Historial · Más**. El botón **Más (☰)** abre **Caja** y
   **Opciones** (la pantalla de Gestión) y queda lista para nuevas secciones.
 - El arqueo compara **solo efectivo**. Transferencias, tarjeta y otros métodos se muestran en el desglose
