@@ -44,6 +44,10 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
     private val _events = MutableSharedFlow<AppEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<AppEvent> = _events.asSharedFlow()
 
+    // Cita recién creada para ofrecer copiar los datos y abrir WhatsApp.
+    private val _appointmentCopyEvents = MutableSharedFlow<Cita>(extraBufferCapacity = 1)
+    val appointmentCopyEvents: SharedFlow<Cita> = _appointmentCopyEvents.asSharedFlow()
+
     private fun launchOp(successMessage: String? = null, block: suspend () -> Unit) {
         // Admin review mode never mutates tenant data (defense in depth: Firestore
         // rules already reject admin writes).
@@ -488,9 +492,13 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
                 duracion = duracion,
             )
 
-            repository.addCita(cita)
+            val citaId = repository.addCita(cita)
+            val savedCita = cita.copy(id = citaId)
             // Schedule the local reminder only after the write is confirmed.
-            NotificationScheduler.scheduleNotification(getApplication(), cita, config.value)
+            NotificationScheduler.scheduleNotification(getApplication(), savedCita, config.value)
+            if (config.value.appointmentWhatsappCopy) {
+                _appointmentCopyEvents.emit(savedCita)
+            }
         }
     }
 
@@ -549,7 +557,15 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // --- CONFIG ACTIONS ---
-    fun saveConfig(corteHour: Int, nightNotifyHour: Int, hoursAhead: Int, template: String, paymentMethods: List<String>, expenseCategories: List<String>) {
+    fun saveConfig(
+        corteHour: Int,
+        nightNotifyHour: Int,
+        hoursAhead: Int,
+        template: String,
+        paymentMethods: List<String>,
+        expenseCategories: List<String>,
+        appointmentWhatsappCopy: Boolean,
+    ) {
         val currentCfg = config.value
         // Si se elimina un método de pago, también sale de los métodos de efectivo.
         val cashMethods = currentCfg.cashMethods.filter { method ->
@@ -560,6 +576,7 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
             nightNotifyHour = nightNotifyHour,
             hoursAhead = hoursAhead,
             whatsappTemplate = template,
+            appointmentWhatsappCopy = appointmentWhatsappCopy,
             paymentMethods = paymentMethods,
             expenseCategories = expenseCategories,
             cashMethods = cashMethods,

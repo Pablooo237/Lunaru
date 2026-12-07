@@ -80,6 +80,8 @@ data class SaaSConfig(
     var nightNotifyHour: Int = 19, // Night notify hour (PM)
     var hoursAhead: Int = 2, // Anticipation hours
     var whatsappTemplate: String = "Hola! Te recordamos que tienes una cita en {nombre_del_local} el día {fecha_cita} a la hora {hora_cita}. Te esperamos!",
+    // Muestra un aviso al agendar para copiar el servicio/colaboradora y abrir WhatsApp.
+    var appointmentWhatsappCopy: Boolean = false,
     var paymentMethods: List<String> = listOf("Efectivo", "De Una", "Transferencia", "Tarjeta de Crédito"),
     var expenseCategories: List<String> = listOf("Servicios", "Alquiler", "Suministros", "Personal", "Otros"),
     // Métodos que se cuentan físicamente en el arqueo de caja. El resto

@@ -50,9 +50,10 @@ App Android de gestión financiera y de citas para negocios (salones/estética).
   ```
 - **Admin**: el rol se controla con la colección `admins/{uid}` (crea el doc desde la consola). La app
   lo detecta al iniciar sesión y entra en **modo revisión**: pantalla de selección de negocios
-  (`AdminNegocioSelectorScreen`), lectura de cualquier tenant y escritura bloqueada (en UI y en reglas).
-  Para cambiar de negocio se usa el botón "Cambiar negocio" del Dashboard / Panel de Gestión; la sesión
-  sigue viva, no hace falta volver a entrar.
+  (`AdminNegocioSelectorScreen`), lectura de cualquier tenant y escritura bloqueada en la UI de revisión.
+  La app Android de administración (`LUNARU ADMIN`) sí puede gestionar licencias, planes y montos
+  mensuales con las reglas desplegadas. Para cambiar de negocio se usa el botón "Cambiar negocio" del
+  Dashboard / Panel de Gestión; la sesión sigue viva, no hace falta volver a entrar.
 - **App Check**: actívalo en la consola de Firebase para restringir qué clientes pueden llamar a tus APIs de Firebase.
 - **Backup**: `allowBackup="false"` y las reglas de extracción (`backup_rules.xml`, `data_extraction_rules.xml`) excluyen datos sensibles.
 

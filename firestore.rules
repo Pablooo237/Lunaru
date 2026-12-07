@@ -39,16 +39,41 @@ service cloud.firestore {
     // --- Business root (license lives here) ---
     match /negocios/{negocioId} {
 
+      // Los documentos viejos usan `dueño` (con ñ); la app de clientes y los
+      // documentos nuevos usan `dueno`. Aceptamos ambos para no bloquear
+      // actualizaciones de licencia en datos existentes.
+      function ownerNameValid(data) {
+        return (data.keys().hasAny(['dueno'])
+            && data.dueno is string
+            && data.dueno.size() <= 160)
+          || (data.keys().hasAny(['dueño'])
+            && data['dueño'] is string
+            && data['dueño'].size() <= 160);
+      }
+
       function negocioShape(data) {
-        return data.nombre_local is string
+        return data.keys().hasAll(['nombre_local', 'estado_licencia', 'fecha_vencimiento'])
+          && data.nombre_local is string
           && data.nombre_local.size() <= 120
-          && data.dueno is string
-          && data.dueno.size() <= 160
-          && data.keys().hasAll(['nombre_local', 'dueno', 'estado_licencia', 'fecha_vencimiento']);
+          && ownerNameValid(data)
+          && data.estado_licencia in ['ACTIVO', 'SUSPENDIDO']
+          && data.fecha_vencimiento is timestamp
+          && (!data.keys().hasAny(['plan'])
+            || data.plan in ['Emprendedor', 'Negocio'])
+          && (!data.keys().hasAny(['is_trial'])
+            || data.is_trial is bool)
+          && (!data.keys().hasAny(['auth_id'])
+            || (data.auth_id is string
+              && data.auth_id.size() > 0
+              && data.auth_id.size() <= 128))
+          && (!data.keys().hasAny(['monto_mensual_cents'])
+            || (data.monto_mensual_cents is int
+              && data.monto_mensual_cents >= 0
+              && data.monto_mensual_cents <= 100000000));
       }
 
       // Bootstrap license on create: only ACTIVO, bounded to [request.time, +35d].
-      // Extensions beyond 35 days are only possible via admin (console).
+      // Extensions beyond 35 days are only possible via a platform admin.
       function licenseValidOnCreate(data) {
         return data.estado_licencia in ['ACTIVO', 'SUSPENDIDO']
           && data.estado_licencia == 'ACTIVO'
@@ -57,10 +82,20 @@ service cloud.firestore {
           && data.fecha_vencimiento >= request.time;
       }
 
-      // Owners can never alter license fields; admins only do it from the console.
+      // Owners can never alter license, plan, trial or price fields.
       function licenseImmutable(data) {
         return data.estado_licencia == resource.data.estado_licencia
-          && data.fecha_vencimiento == resource.data.fecha_vencimiento;
+          && data.fecha_vencimiento == resource.data.fecha_vencimiento
+          && !request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['plan', 'is_trial', 'auth_id', 'monto_mensual_cents']);
+      }
+
+      // Admin-created tenants must use the owner's Auth UID as document ID so
+      // the owner can later read `negocios/{uid}`. Admins can set any license.
+      function adminCreateValid(negocioId, data) {
+        return data.keys().hasAll(['auth_id'])
+          && data.auth_id == negocioId
+          && negocioShape(data);
       }
 
       // get: single-document reads (owner license listener / admin inspection).
@@ -68,18 +103,20 @@ service cloud.firestore {
       allow get: if isOwnerOrAdmin(negocioId);
       allow list: if isAdmin();
 
-      allow create: if isOwner(negocioId)
-        && negocioShape(request.resource.data)
-        && licenseValidOnCreate(request.resource.data);
+      allow create: if (isOwner(negocioId)
+          && negocioShape(request.resource.data)
+          && licenseValidOnCreate(request.resource.data))
+        || (isAdmin() && adminCreateValid(negocioId, request.resource.data));
 
-      // License fields are owner-immutable; even admins only change them from
-      // the console / Admin SDK (review mode is read-only for clients).
-      allow update: if isOwner(negocioId)
-        && negocioShape(request.resource.data)
-        && licenseImmutable(request.resource.data);
+      // Owners keep their license immutable. Platform admins can change any
+      // field (license, plan, trial and monthly amount) from the admin app.
+      allow update: if (isOwner(negocioId)
+          && negocioShape(request.resource.data)
+          && licenseImmutable(request.resource.data))
+        || (isAdmin() && negocioShape(request.resource.data));
 
-      // Tenant roots are only removed from the console / Admin SDK.
-      allow delete: if false;
+      // Tenant roots can be removed by platform admins from the admin app.
+      allow delete: if isAdmin();
 
       // --- Subcollections: readable by owner or admin, writable only by the owner
       //     (admin review mode is read-only), active license, validated shapes ---
@@ -203,6 +240,8 @@ service cloud.firestore {
             && data.nightNotifyHour is int && data.nightNotifyHour >= 0 && data.nightNotifyHour <= 23
             && data.hoursAhead is int && data.hoursAhead >= 0 && data.hoursAhead <= 48
             && data.whatsappTemplate is string && data.whatsappTemplate.size() <= 2000
+            && (!data.keys().hasAny(['appointmentWhatsappCopy'])
+              || data.appointmentWhatsappCopy is bool)
             && data.paymentMethods is list && data.paymentMethods.size() <= 50
             && data.expenseCategories is list && data.expenseCategories.size() <= 50
             && (!data.keys().hasAny(['cashMethods'])

@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.lunaru.controlfinanciero.data.*
+import com.lunaru.controlfinanciero.ui.components.AppointmentWhatsAppCopyDialog
 import com.lunaru.controlfinanciero.ui.components.ConfirmDeleteDialog
 import com.lunaru.controlfinanciero.ui.components.DatePickerDialogCustom
 import com.lunaru.controlfinanciero.ui.components.MonthCalendarGrid
@@ -92,6 +93,13 @@ fun CitasScreen(
     var showAddCitaDialog by remember { mutableStateOf(value = false) }
     var editTargetCita by remember { mutableStateOf<Cita?>(null) }
     var citaToDelete by remember { mutableStateOf<Cita?>(null) }
+    var copyAppointment by remember { mutableStateOf<Cita?>(null) }
+
+    LaunchedEffect(Unit) {
+        viewModel.appointmentCopyEvents.collect { cita ->
+            copyAppointment = cita
+        }
+    }
 
     var viewMode by remember { mutableStateOf("LIST") } // "LIST" or "TIMELINE"
 
@@ -363,6 +371,15 @@ fun CitasScreen(
                 citaToDelete = null
             },
             onDismiss = { citaToDelete = null }
+        )
+    }
+
+    copyAppointment?.let { cita ->
+        AppointmentWhatsAppCopyDialog(
+            cita = cita,
+            localName = negocio?.nombreLocal ?: "Lunaru",
+            onCopied = { toastState.show("Datos copiados 📋", isError = false) },
+            onDismiss = { copyAppointment = null }
         )
     }
 }

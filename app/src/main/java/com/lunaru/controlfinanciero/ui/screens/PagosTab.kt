@@ -165,7 +165,8 @@ fun PagosTabContent(viewModel: SaaSViewModel) {
                                         localConfig.hoursAhead,
                                         localConfig.whatsappTemplate,
                                         newList,
-                                        localConfig.expenseCategories
+                                        localConfig.expenseCategories,
+                                        localConfig.appointmentWhatsappCopy
                                     )
                                     showAddDialog = false
                                 }
@@ -185,7 +186,7 @@ fun PagosTabContent(viewModel: SaaSViewModel) {
             message = "¿Deseas eliminar el método de pago $methodToDelete?",
             onConfirm = {
                 val newList = paymentMethods.filter { it != methodToDelete }
-                viewModel.saveConfig(localConfig.corteHour, localConfig.nightNotifyHour, localConfig.hoursAhead, localConfig.whatsappTemplate, newList, localConfig.expenseCategories)
+                viewModel.saveConfig(localConfig.corteHour, localConfig.nightNotifyHour, localConfig.hoursAhead, localConfig.whatsappTemplate, newList, localConfig.expenseCategories, localConfig.appointmentWhatsappCopy)
                 methodToDelete = null
             },
             onDismiss = { methodToDelete = null }

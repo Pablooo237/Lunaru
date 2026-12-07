@@ -51,6 +51,7 @@ fun NotificacionesTabContent(viewModel: SaaSViewModel) {
     var nightNotifyHour by remember { mutableStateOf(localConfig.nightNotifyHour.toString()) }
     var hoursAhead by remember { mutableStateOf(localConfig.hoursAhead.toString()) }
     var whatsappTemplateText by remember { mutableStateOf(localConfig.whatsappTemplate) }
+    var appointmentWhatsappCopy by remember { mutableStateOf(localConfig.appointmentWhatsappCopy) }
 
     // Update form when state changes
     LaunchedEffect(localConfig) {
@@ -58,6 +59,7 @@ fun NotificacionesTabContent(viewModel: SaaSViewModel) {
         nightNotifyHour = localConfig.nightNotifyHour.toString()
         hoursAhead = localConfig.hoursAhead.toString()
         whatsappTemplateText = localConfig.whatsappTemplate
+        appointmentWhatsappCopy = localConfig.appointmentWhatsappCopy
     }
 
     val mainTextColor = MaterialTheme.colorScheme.onSurface
@@ -192,6 +194,39 @@ fun NotificacionesTabContent(viewModel: SaaSViewModel) {
         }
 
         item {
+            HorizontalDivider(color = borderColor, modifier = Modifier.padding(vertical = 4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "Copiar datos de la cita para WhatsApp",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = mainTextColor
+                    )
+                    Text(
+                        "Al agendar, muestra un aviso para copiar el servicio y la colaboradora y abrir el chat de la clienta.",
+                        fontSize = 12.sp,
+                        color = secondaryTextColor,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+                Switch(
+                    checked = appointmentWhatsappCopy,
+                    onCheckedChange = { appointmentWhatsappCopy = it },
+                    enabled = !isAdmin,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                        checkedTrackColor = MaterialTheme.colorScheme.primary
+                    )
+                )
+            }
+        }
+
+        item {
             // Admin review mode: notification parameters cannot be changed.
             if (!isAdmin) {
                 Button(
@@ -199,7 +234,15 @@ fun NotificacionesTabContent(viewModel: SaaSViewModel) {
                         val corte = corteHour.toIntOrNull() ?: 11
                         val night = nightNotifyHour.toIntOrNull() ?: 19
                         val ahead = hoursAhead.toIntOrNull() ?: 2
-                        viewModel.saveConfig(corte, night, ahead, whatsappTemplateText, localConfig.paymentMethods, localConfig.expenseCategories)
+                        viewModel.saveConfig(
+                            corte,
+                            night,
+                            ahead,
+                            whatsappTemplateText,
+                            localConfig.paymentMethods,
+                            localConfig.expenseCategories,
+                            appointmentWhatsappCopy
+                        )
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                     shape = RoundedCornerShape(12.dp),

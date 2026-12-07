@@ -147,7 +147,8 @@ fun GastosTabContent(viewModel: SaaSViewModel) {
                                         localConfig.hoursAhead,
                                         localConfig.whatsappTemplate,
                                         localConfig.paymentMethods,
-                                        newList
+                                        newList,
+                                        localConfig.appointmentWhatsappCopy
                                     )
                                     showAddDialog = false
                                 }
@@ -168,7 +169,7 @@ fun GastosTabContent(viewModel: SaaSViewModel) {
             onConfirm = {
                 if (categoryToDelete != "Personal") {
                     val newList = categories.filter { it != categoryToDelete }
-                    viewModel.saveConfig(localConfig.corteHour, localConfig.nightNotifyHour, localConfig.hoursAhead, localConfig.whatsappTemplate, localConfig.paymentMethods, newList)
+                    viewModel.saveConfig(localConfig.corteHour, localConfig.nightNotifyHour, localConfig.hoursAhead, localConfig.whatsappTemplate, localConfig.paymentMethods, newList, localConfig.appointmentWhatsappCopy)
                 }
                 categoryToDelete = null
             },
