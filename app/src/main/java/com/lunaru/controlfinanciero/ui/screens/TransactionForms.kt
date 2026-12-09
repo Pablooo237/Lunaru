@@ -225,6 +225,7 @@ fun IncomeFormContent(
 
     var extraMontoInput by remember { mutableStateOf("") }
     var selectedEmployee by remember { mutableStateOf("") }
+    var selectedEmployeeId by remember { mutableStateOf("") }
     var selectedPayment by remember { mutableStateOf("") }
     var primaryMontoText by remember { mutableStateOf("") }
     var splitPayments by remember { mutableStateOf(listOf<SplitPaymentInput>()) }
@@ -551,6 +552,7 @@ fun IncomeFormContent(
                         text = { Text(emp.fullName()) },
                         onClick = {
                             selectedEmployee = emp.fullName()
+                            selectedEmployeeId = emp.id
                             employeeExpanded = false
                         },
                     )
@@ -862,6 +864,7 @@ fun IncomeFormContent(
                     servicio = if (selectedExtraService != null) "$servicesCombined + $selectedExtraService" else servicesCombined,
                     extra = extraServiceMonto + manualExtraVal,
                     empleado = selectedEmployee,
+                    empleadoId = selectedEmployeeId,
                     pagos = pagos,
                     nota = note,
                     montoBase = serviceMontoVal,
@@ -903,6 +906,7 @@ fun ExpenseFormContent(
     var concepto by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf(if (categories.isNotEmpty()) categories[0] else "") }
     var selectedEmployee by remember { mutableStateOf("") }
+    var selectedEmployeeId by remember { mutableStateOf("") }
     var amountInput by remember { mutableStateOf("") }
     var selectedPayment by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
@@ -1091,6 +1095,7 @@ fun ExpenseFormContent(
                             text = { Text(emp.fullName()) },
                             onClick = {
                                 selectedEmployee = emp.fullName()
+                                selectedEmployeeId = emp.id
                                 employeeExpanded = false
                             },
                         )
@@ -1254,6 +1259,7 @@ fun ExpenseFormContent(
                     concepto = concepto.trim().replaceFirstChar { it.uppercase() },
                     categoria = selectedCategory,
                     empleado = selectedEmployee,
+                    empleadoId = selectedEmployeeId,
                     monto = amountVal,
                     metodoPago = selectedPayment,
                     nota = note,

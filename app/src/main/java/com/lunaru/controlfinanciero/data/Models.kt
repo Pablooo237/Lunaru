@@ -55,7 +55,10 @@ data class Transaccion(
     var categoria: String = "",
     var monto: Double = 0.0,
     var extra: Double = 0.0, // Additional amount for ingress
-    var empleado: String = "", // Associated employee
+    var empleado: String = "", // Associated employee (nombre, para compatibilidad)
+    // Ficha de personal a la que pertenece el registro. Permite separar
+    // comisiones aunque la colaboradora cambie de nombre o tenga dos fichas.
+    var empleadoId: String = "",
     var metodoPago: String = "", // Cash, Transfer, etc. (legacy/primary method)
     var nota: String = "",
     var timestamp: Long = 0L, // System timestamp when created
@@ -63,6 +66,15 @@ data class Transaccion(
     // transacciones viejas: en ese caso se usa `metodoPago` como siempre.
     var pagos: List<PagoParcial> = emptyList(),
 )
+
+/**
+ * ¿Este registro pertenece a la ficha de personal? Se compara por id (lo nuevo)
+ * y, si el registro es viejo y no tiene id, por nombre.
+ */
+fun Transaccion.esDeEmpleada(empleadoId: String, nombreCompleto: String): Boolean {
+    if (this.empleadoId.isNotBlank()) return this.empleadoId == empleadoId
+    return this.empleado.trim() == nombreCompleto.trim()
+}
 
 data class Empleado(
     var id: String = "",

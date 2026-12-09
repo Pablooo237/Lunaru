@@ -279,7 +279,7 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
     fun normalizeEcuadorPhone(raw: String): String? = Phone.normalizeEcuadorPhone(raw)
 
     // --- TRANSACTION ACTIONS ---
-    fun saveIncome(servicio: String, extra: Double, empleado: String, pagos: List<PagoParcial>, nota: String, montoBase: Double, timestamp: Long = 0L) {
+    fun saveIncome(servicio: String, extra: Double, empleado: String, empleadoId: String = "", pagos: List<PagoParcial>, nota: String, montoBase: Double, timestamp: Long = 0L) {
         // El pago puede estar dividido, pero siempre debe identificar métodos y
         // sumar exactamente el total (base + extra).
         val totalCents = Money.toCents(montoBase) + Money.toCents(extra)
@@ -308,6 +308,7 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
             monto = montoBase,
             extra = extra,
             empleado = empleado,
+            empleadoId = empleadoId,
             // Compatibilidad: las versiones viejas solo leen `metodoPago`.
             metodoPago = pagos.maxByOrNull { Money.toCents(it.monto) }?.metodo ?: "",
             nota = nota,
@@ -319,7 +320,7 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun saveExpense(concepto: String, categoria: String, empleado: String, monto: Double, metodoPago: String, nota: String, timestamp: Long = 0L) {
+    fun saveExpense(concepto: String, categoria: String, empleado: String, empleadoId: String = "", monto: Double, metodoPago: String, nota: String, timestamp: Long = 0L) {
         // Payment method is mandatory so it never shows up as "No especificado".
         if (metodoPago.isBlank()) {
             viewModelScope.launch {
@@ -334,6 +335,7 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
             monto = monto,
             extra = 0.0,
             empleado = if (categoria == "Personal") empleado else "",
+            empleadoId = if (categoria == "Personal") empleadoId else "",
             metodoPago = metodoPago,
             nota = nota,
             timestamp = timestamp,
@@ -662,20 +664,20 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
 
         empList.map { emp ->
             val empName = emp.fullName()
-            
+
             // Total generated from service sales
             val generatedCents = monthlyTrans.asSequence()
-                .filter { (it.tipo == "INGRESOS") && (it.empleado == empName) }
+                .filter { (it.tipo == "INGRESOS") && it.esDeEmpleada(emp.id, empName) }
                 .sumOf { Money.incomeCents(it) }
 
             // Earned commissions (based on commission % on total generated: base service + extra)
             val earnedCents = monthlyTrans.asSequence()
-                .filter { (it.tipo == "INGRESOS") && (it.empleado == empName) }
+                .filter { (it.tipo == "INGRESOS") && it.esDeEmpleada(emp.id, empName) }
                 .sumOf { Money.commissionCents(Money.incomeCents(it), emp.comision) }
 
             // Expenses associated to this employee under category "Personal"
             val paidCents = monthlyTrans.asSequence()
-                .filter { it.tipo == "EGRESOS" && it.categoria == "Personal" && it.empleado == empName }
+                .filter { it.tipo == "EGRESOS" && it.categoria == "Personal" && it.esDeEmpleada(emp.id, empName) }
                 .sumOf { Money.expenseCents(it) }
 
             EmployeeCommissionInfo(
@@ -744,6 +746,7 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
         val query = array[1] as String
         val type = array[2] as String
         val emp = array[3] as String
+        val empId = empleados.value.firstOrNull { it.fullName() == emp }?.id ?: ""
         val payment = array[4] as String
         val date = array[5] as String?
         val month = array[6] as String
@@ -760,8 +763,8 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
             // Type match
             val matchesType = type == "TODOS" || trans.tipo == type
 
-            // Employee match
-            val matchesEmployee = emp == "TODOS" || trans.empleado == emp
+            // Employee match: por ficha cuando el registro la tiene, si no por nombre.
+            val matchesEmployee = emp == "TODOS" || trans.esDeEmpleada(empId, emp)
 
             // Payment match: a split sale matches any of its methods.
             val matchesPayment = payment == "TODOS" || Pagos.usaMetodo(trans, payment)
