@@ -18,8 +18,8 @@ android {
     minSdk = 24
     targetSdk = 35
     // Overridable at build/release time: -PversionCode=6 -PversionName=1.2
-    versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 6
-    versionName = (project.findProperty("versionName") as String?) ?: "1.2"
+    versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 8
+    versionName = (project.findProperty("versionName") as String?) ?: "1.3.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
