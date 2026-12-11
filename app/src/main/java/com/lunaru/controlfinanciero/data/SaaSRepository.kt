@@ -6,13 +6,20 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import java.util.Date
 import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 
-class SaaSRepository {
+class SaaSRepository(private val startupCache: StartupCache) {
     private val tag = "SaaSRepository"
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     // Firebase state flags
     private var isFirebaseEnabled = false
@@ -82,6 +89,11 @@ class SaaSRepository {
     private val _config = MutableStateFlow(SaaSConfig())
     val config: StateFlow<SaaSConfig> = _config.asStateFlow()
 
+    // True once the configuration document has been read (or created), so the UI
+    // no distingue entre el valor por defecto y la configuración real del negocio.
+    private val _configLoaded = MutableStateFlow(false)
+    val configLoaded: StateFlow<Boolean> = _configLoaded.asStateFlow()
+
     // Fatal initialization error (Firebase unavailable). Never falls back to open auth.
     private val _initError = MutableStateFlow<String?>(null)
     val initError: StateFlow<String?> = _initError.asStateFlow()
@@ -112,14 +124,24 @@ class SaaSRepository {
             return
         }
 
+        // Resolve the existing session before Compose draws the first frame.
+        // This is what removes the "Verificando cuenta" spinner for returning
+        // users: the cached role/license are applied synchronously here.
+        firebaseAuth?.currentUser?.let { user ->
+            _currentUserId.value = user.uid
+            _currentUserEmail.value = user.email
+            routeSession(user.uid)
+        }
+
         // Setup initial Auth listening
         val listener = FirebaseAuth.AuthStateListener { auth ->
             val user = auth.currentUser
             if (user != null) {
                 _currentUserId.value = user.uid
                 _currentUserEmail.value = user.email
-                // Route to owner mode or the admin business selector.
-                checkAdminAndRoute(user.uid)
+                // Route to owner mode or the admin business selector. If the
+                // role is cached, this resolves instantly and revalidates later.
+                routeSession(user.uid)
             } else {
                 clearFirebaseListeners()
                 resetAdminState()
@@ -157,9 +179,39 @@ class SaaSRepository {
     // routes the session as a regular owner, so the app never gets stuck.
     private var lastRoutedUid: String? = null
 
+    private fun routeSession(uid: String) {
+        // Auth state can re-emit for the same user; never drop an active selection
+        // and never launch a second admin lookup while one is already running.
+        if (lastRoutedUid == uid && _adminCheckState.value != AdminCheckState.PENDING) return
+        val cachedRole = startupCache.role(uid)
+        if (cachedRole != null) {
+            val cachedIsAdmin = cachedRole == "admin"
+            applyCachedRole(uid, isAdmin = cachedIsAdmin)
+            revalidateAdminRole(uid, previousIsAdmin = cachedIsAdmin)
+        } else {
+            checkAdminAndRoute(uid)
+        }
+    }
+
+    private fun applyCachedRole(uid: String, isAdmin: Boolean) {
+        lastRoutedUid = uid
+        _adminCheckState.value = AdminCheckState.DONE
+        _isAdmin.value = isAdmin
+        detachAdminNegociosListener()
+        if (isAdmin) {
+            // El admin vuelve siempre al selector; el último negocio queda
+            // guardado solo para el widget de escritorio.
+            _activeNegocioId.value = null
+            attachAdminNegociosListener()
+        } else {
+            attachAdminNegociosAsOwner(uid)
+        }
+    }
+
     private fun checkAdminAndRoute(uid: String) {
-        // Auth state can re-emit for the same user; never drop an active selection.
-        if (lastRoutedUid == uid && _adminCheckState.value == AdminCheckState.DONE) return
+        // Auth state can re-emit for the same user; never drop an active selection
+        // and never launch a second admin lookup while one is already running.
+        if (lastRoutedUid == uid && _adminCheckState.value != AdminCheckState.PENDING) return
         lastRoutedUid = uid
         _adminCheckState.value = AdminCheckState.CHECKING
         _isAdmin.value = false
@@ -171,16 +223,32 @@ class SaaSRepository {
             finishAdminCheck(uid, isAdmin = false)
             return
         }
-        adminDoc.get()
-            .addOnSuccessListener { snapshot -> finishAdminCheck(uid, isAdmin = snapshot.exists()) }
-            .addOnFailureListener { e ->
+        scope.launch {
+            var shouldRevalidate = false
+            val isAdmin = try {
+                val result = withTimeoutOrNull(ADMIN_CHECK_TIMEOUT_MS) {
+                    adminDoc.get().await().exists()
+                }
+                if (result == null) {
+                    shouldRevalidate = true
+                    Log.w(tag, "Admin check timed out, routing as owner")
+                }
+                result == true
+            } catch (e: Exception) {
+                shouldRevalidate = true
                 Log.w(tag, "Admin check failed, routing as owner", e)
-                finishAdminCheck(uid, isAdmin = false)
+                false
             }
+            finishAdminCheck(uid, isAdmin)
+            if (shouldRevalidate) {
+                revalidateAdminRole(uid, previousIsAdmin = isAdmin)
+            }
+        }
     }
 
     private fun finishAdminCheck(uid: String, isAdmin: Boolean) {
         if (_currentUserId.value != uid) return // session changed while checking
+        startupCache.saveRole(uid, isAdmin)
         _isAdmin.value = isAdmin
         _adminCheckState.value = AdminCheckState.DONE
         if (isAdmin) {
@@ -192,10 +260,46 @@ class SaaSRepository {
         }
     }
 
+    /**
+     * Vuelve a consultar admins/{uid} sin bloquear la UI. Si el rol cambió
+     * (raro: ascender o revocar un admin), reacomoda la sesión.
+     */
+    private fun revalidateAdminRole(uid: String, previousIsAdmin: Boolean) {
+        val adminDoc = firestore?.collection("admins")?.document(uid) ?: return
+        adminDoc.get()
+            .addOnSuccessListener { snapshot ->
+                if (_currentUserId.value != uid) return@addOnSuccessListener
+                val freshIsAdmin = snapshot.exists()
+                startupCache.saveRole(uid, freshIsAdmin)
+                if (freshIsAdmin == previousIsAdmin) return@addOnSuccessListener
+                if (freshIsAdmin) {
+                    clearFirebaseListeners()
+                    clearTenantData()
+                    _isAdmin.value = true
+                    _activeNegocioId.value = null
+                    attachAdminNegociosListener()
+                } else {
+                    detachAdminNegociosListener()
+                    _isAdmin.value = false
+                    attachAdminNegociosAsOwner(uid)
+                }
+            }
+            .addOnFailureListener { e ->
+                Log.w(tag, "Admin revalidation failed", e)
+            }
+    }
+
     private fun attachAdminNegociosAsOwner(uid: String) {
         clearTenantData()
         _activeNegocioId.value = uid
+        startupCache.saveLastNegocioId(uid)
+        loadCachedLicense(uid)
         setupRealtimeFirebaseListeners(uid)
+    }
+
+    private fun loadCachedLicense(negocioId: String) {
+        if (!startupCache.isLicenseCacheFresh(negocioId)) return
+        startupCache.license(negocioId)?.let { _negocioInfo.value = it }
     }
 
     // Admin picks a business from the selector screen (never signs out to switch).
@@ -204,6 +308,8 @@ class SaaSRepository {
         clearFirebaseListeners()
         clearTenantData()
         _activeNegocioId.value = negocioId
+        startupCache.saveLastNegocioId(negocioId)
+        loadCachedLicense(negocioId)
         setupRealtimeFirebaseListeners(negocioId)
     }
 
@@ -268,6 +374,7 @@ class SaaSRepository {
         _empleados.value = emptyList()
         _servicios.value = emptyList()
         _config.value = SaaSConfig()
+        _configLoaded.value = false
         _isLoadingData.value = true
         _syncError.value = null
     }
@@ -281,6 +388,7 @@ class SaaSRepository {
         authStateListener = null
         clearFirebaseListeners()
         detachAdminNegociosListener()
+        scope.cancel()
     }
 
     // Re-attach realtime listeners after a sync failure.
@@ -306,6 +414,9 @@ class SaaSRepository {
                 if (snapshot?.exists() == true) {
                     val negocio = snapshot.toObject(Negocio::class.java)
                     _negocioInfo.value = negocio
+                    if (negocio != null) {
+                        startupCache.saveLicense(negocioId, negocio)
+                    }
                 } else if (negocioId == _currentUserId.value) {
                     // Create if missing (owner bootstrap only; admins never create
                     // tenants). License bootstrap is bounded by Firestore rules
@@ -322,6 +433,7 @@ class SaaSRepository {
                             _syncError.value = "No se pudo inicializar tu negocio. Revisá tu conexión."
                         }
                     _negocioInfo.value = defaultNegocio
+                    startupCache.saveLicense(negocioId, defaultNegocio)
                 } else {
                     // Admin reviewing a tenant whose root doc no longer exists:
                     // drop the selection so the gate returns to the selector
@@ -430,18 +542,18 @@ class SaaSRepository {
                     return@addSnapshotListener
                 }
                 if (snapshot?.exists() == true) {
-                    snapshot.toObject(SaaSConfig::class.java)?.let { configObj ->
-                        // Configs created before the cash-close feature don't have
-                        // cashMethods. Default to the method literally called
-                        // "Efectivo" so the first close is not left without cash.
-                        if (!snapshot.contains("cashMethods")) {
-                            configObj.cashMethods = configObj.paymentMethods
-                                .filter { it.equals("Efectivo", ignoreCase = true) }
-                        }
-                        _syncError.value = null
-                        _isLoadingData.value = false
-                        _config.value = configObj
+                    val configObj = snapshot.toObject(SaaSConfig::class.java) ?: SaaSConfig()
+                    // Configs created before the cash-close feature don't have
+                    // cashMethods. Default to the method literally called
+                    // "Efectivo" so the first close is not left without cash.
+                    if (!snapshot.contains("cashMethods")) {
+                        configObj.cashMethods = configObj.paymentMethods
+                            .filter { it.equals("Efectivo", ignoreCase = true) }
                     }
+                    _syncError.value = null
+                    _isLoadingData.value = false
+                    _config.value = configObj
+                    _configLoaded.value = true
                 } else {
                     // Create default
                     val defaultCfg = SaaSConfig()
@@ -452,6 +564,7 @@ class SaaSRepository {
                     _syncError.value = null
                     _isLoadingData.value = false
                     _config.value = defaultCfg
+                    _configLoaded.value = true
                 }
             }
     }
@@ -485,7 +598,9 @@ class SaaSRepository {
         val negocioId = _activeNegocioId.value ?: return
         val doc = negociosRef(negocioId).get().await()
         if (doc.exists()) {
-            _negocioInfo.value = doc.toObject(Negocio::class.java)
+            val negocio = doc.toObject(Negocio::class.java)
+            _negocioInfo.value = negocio
+            if (negocio != null) startupCache.saveLicense(negocioId, negocio)
         }
     }
 
@@ -609,6 +724,24 @@ class SaaSRepository {
     suspend fun updateConfig(configObj: SaaSConfig) {
         val negocioId = activeNegocioIdOrThrow()
         negociosRef(negocioId).collection("configuracion").document("notificaciones").set(configObj).await()
+    }
+
+    /**
+     * Actualiza solo el acento. Se usa un update parcial para no pisar cambios
+     * de otros campos que otra persona del negocio haya hecho desde otro equipo.
+     */
+    suspend fun updateThemeAccent(accentKey: String) {
+        val negocioId = activeNegocioIdOrThrow()
+        negociosRef(negocioId)
+            .collection("configuracion")
+            .document("notificaciones")
+            .update("themeAccent", accentKey)
+            .await()
+    }
+
+    private companion object {
+        /** Si la lectura del rol tarda más, se entra como dueña y se revalida. */
+        const val ADMIN_CHECK_TIMEOUT_MS = 7_000L
     }
 }
 

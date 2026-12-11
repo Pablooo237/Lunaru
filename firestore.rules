@@ -245,7 +245,10 @@ service cloud.firestore {
             && data.paymentMethods is list && data.paymentMethods.size() <= 50
             && data.expenseCategories is list && data.expenseCategories.size() <= 50
             && (!data.keys().hasAny(['cashMethods'])
-              || (data.cashMethods is list && data.cashMethods.size() <= 50));
+              || (data.cashMethods is list && data.cashMethods.size() <= 50))
+            && (!data.keys().hasAny(['themeAccent'])
+              || (data.themeAccent is string
+                && data.themeAccent in ['EMERALD', 'ROSE', 'LAVENDER', 'CORAL', 'AQUA', 'GOLD', 'WINE']));
         }
         allow read: if isOwnerOrAdmin(negocioId);
         allow create, update: if isOwner(negocioId)

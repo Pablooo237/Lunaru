@@ -91,73 +91,82 @@ private fun PaymentRow(
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ExposedDropdownMenuBox(
-            expanded = expanded,
-            onExpandedChange = { onExpandedChange() },
-            modifier = Modifier.weight(1.5f),
-        ) {
-            OutlinedTextField(
-                readOnly = true,
-                value = metodo,
-                onValueChange = {},
-                label = { Text("Método") },
-                placeholder = { Text("Elegir") },
-                isError = metodoIsError,
-                trailingIcon = {
-                    ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
-                },
-                colors = fieldColors,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .menuAnchor(MenuAnchorType.PrimaryNotEditable),
-                shape = RoundedCornerShape(12.dp),
-                singleLine = true,
-            )
-            ExposedDropdownMenu(
+        Column(modifier = Modifier.weight(1f)) {
+            PaymentFieldLabel(text = "Método", isError = metodoIsError)
+            ExposedDropdownMenuBox(
                 expanded = expanded,
-                onDismissRequest = onExpandedChange,
+                onExpandedChange = { onExpandedChange() },
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                if (options.isEmpty()) {
-                    Text(
-                        text = "Sin métodos disponibles",
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    )
-                }
-                options.forEach { met ->
-                    DropdownMenuItem(
-                        text = { Text(met) },
-                        onClick = { onSelectMetodo(met) },
-                    )
+                OutlinedTextField(
+                    readOnly = true,
+                    value = metodo,
+                    onValueChange = {},
+                    placeholder = { Text("Elegir") },
+                    isError = metodoIsError,
+                    trailingIcon = {
+                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
+                    },
+                    colors = fieldColors,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                    shape = RoundedCornerShape(12.dp),
+                    singleLine = true,
+                )
+                ExposedDropdownMenu(
+                    expanded = expanded,
+                    onDismissRequest = onExpandedChange,
+                    // El menú puede ser más ancho que el campo para que los nombres
+                    // largos ("Tarjeta de Crédito") no se corten en el pago dividido.
+                    modifier = Modifier.widthIn(min = 220.dp),
+                ) {
+                    if (options.isEmpty()) {
+                        Text(
+                            text = "Sin métodos disponibles",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        )
+                    }
+                    options.forEach { met ->
+                        DropdownMenuItem(
+                            text = { Text(met) },
+                            onClick = { onSelectMetodo(met) },
+                        )
+                    }
                 }
             }
         }
 
-        OutlinedTextField(
-            value = montoText,
-            onValueChange = onMontoChange,
-            label = { Text(montoLabel) },
-            placeholder = { Text("0.00") },
-            prefix = { Text("$") },
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Decimal,
-                imeAction = ImeAction.Done,
-            ),
-            colors = fieldColors,
-            modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(12.dp),
-            singleLine = true,
-            isError = montoIsError,
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            PaymentFieldLabel(text = montoLabel, isError = montoIsError)
+            OutlinedTextField(
+                value = montoText,
+                onValueChange = onMontoChange,
+                placeholder = { Text("0.00") },
+                prefix = { Text("$") },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Decimal,
+                    imeAction = ImeAction.Done,
+                ),
+                colors = fieldColors,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                singleLine = true,
+                isError = montoIsError,
+            )
+        }
 
         if (onRemove != null) {
             IconButton(
                 onClick = onRemove,
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier
+                    .padding(bottom = 8.dp)
+                    .size(40.dp),
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Delete,
@@ -169,6 +178,23 @@ private fun PaymentRow(
             Spacer(modifier = Modifier.width(40.dp))
         }
     }
+}
+
+/**
+ * Etiqueta fija arriba del campo. Evita que Material 3 meta el label dentro del
+ * cuadro cuando está vacío (lo que recortaba "Método" en el pago dividido).
+ */
+@Composable
+private fun PaymentFieldLabel(text: String, isError: Boolean) {
+    Text(
+        text = text,
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
+        fontWeight = FontWeight.Medium,
+        color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        modifier = Modifier.padding(start = 12.dp, bottom = 4.dp),
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -435,7 +461,7 @@ fun IncomeFormContent(
                 }
             }
         } else null,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
         colors = fieldColors,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
@@ -503,8 +529,8 @@ fun IncomeFormContent(
         value = extraMontoInput,
         onValueChange = { extraMontoInput = it },
         placeholder = { Text("0.0") },
-        label = { Text("Otros Cargos / Extras Manuales ($)") },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+        label = { Text("Extras manuales ($)") },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
         colors = fieldColors,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
@@ -777,7 +803,10 @@ fun IncomeFormContent(
         value = note,
         onValueChange = { note = it },
         label = { Text("Nota Opcional") },
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardOptions = KeyboardOptions(
+            capitalization = KeyboardCapitalization.Sentences,
+            imeAction = ImeAction.Done,
+        ),
         placeholder = { Text("Detalles del diseño, esmalte, etc.") },
         colors = fieldColors,
         modifier = Modifier.fillMaxWidth(),
@@ -1007,7 +1036,7 @@ fun ExpenseFormContent(
         } else null,
         keyboardOptions = KeyboardOptions(
             capitalization = KeyboardCapitalization.Sentences,
-            imeAction = ImeAction.Done,
+            imeAction = ImeAction.Next,
         ),
         placeholder = { Text("Ej: Pago de luz local o Insumos de tintes") },
         colors = fieldColors,
@@ -1124,7 +1153,7 @@ fun ExpenseFormContent(
                 }
             }
         } else null,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
         colors = fieldColors,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
@@ -1199,7 +1228,10 @@ fun ExpenseFormContent(
         value = note,
         onValueChange = { note = it },
         label = { Text("Nota Opcional") },
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardOptions = KeyboardOptions(
+            capitalization = KeyboardCapitalization.Sentences,
+            imeAction = ImeAction.Done,
+        ),
         colors = fieldColors,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),

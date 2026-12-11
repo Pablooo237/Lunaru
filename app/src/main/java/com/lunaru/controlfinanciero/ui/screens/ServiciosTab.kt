@@ -147,7 +147,9 @@ fun ServiciosTabContent(viewModel: SaaSViewModel) {
             Card(
                 shape = RoundedCornerShape(AppTheme.dimens.dialogRadius),
                 colors = CardDefaults.cardColors(containerColor = cardBgColor),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .widthIn(max = 520.dp)
+                    .fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier.padding(20.dp),
@@ -164,9 +166,13 @@ fun ServiciosTabContent(viewModel: SaaSViewModel) {
                         value = name,
                         onValueChange = { name = it },
                         label = { Text("Nombre del Servicio") },
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Words,
+                            imeAction = ImeAction.Next,
+                        ),
                         colors = appTextFieldColors(),
                         shape = RoundedCornerShape(AppTheme.dimens.fieldRadius),
+                        singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -174,9 +180,24 @@ fun ServiciosTabContent(viewModel: SaaSViewModel) {
                         value = price,
                         onValueChange = { price = it },
                         label = { Text("Precio/Costo ($)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                         colors = appTextFieldColors(),
                         shape = RoundedCornerShape(AppTheme.dimens.fieldRadius),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = desc,
+                        onValueChange = { desc = it },
+                        label = { Text("Descripción") },
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Sentences,
+                            imeAction = ImeAction.Done,
+                        ),
+                        colors = appTextFieldColors(),
+                        shape = RoundedCornerShape(AppTheme.dimens.fieldRadius),
+                        singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -195,22 +216,20 @@ fun ServiciosTabContent(viewModel: SaaSViewModel) {
                         Text("¿Es un servicio Extra?", fontSize = 14.sp, color = mainTextColor)
                     }
 
-                    OutlinedTextField(
-                        value = desc,
-                        onValueChange = { desc = it },
-                        label = { Text("Descripción") },
-                        colors = appTextFieldColors(),
-                        shape = RoundedCornerShape(AppTheme.dimens.fieldRadius),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { showAddDialog = false }) {
-                            Text("Cancelar", color = secondaryTextColor)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { showAddDialog = false },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = secondaryTextColor),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp),
+                        ) {
+                            Text("Cancelar")
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
                         Button(
                             onClick = {
                                 val pVal = price.toDoubleOrNull() ?: 0.0
@@ -223,9 +242,13 @@ fun ServiciosTabContent(viewModel: SaaSViewModel) {
                                     showAddDialog = false
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                            modifier = Modifier
+                                .weight(1.2f)
+                                .height(48.dp),
                         ) {
-                            Text("Guardar", color = Color.White)
+                            Text("Guardar", color = MaterialTheme.colorScheme.onPrimary)
                         }
                     }
                 }

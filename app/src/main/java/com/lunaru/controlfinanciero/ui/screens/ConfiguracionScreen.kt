@@ -57,7 +57,8 @@ fun ConfiguracionScreen(
         "Servicios" to Icons.AutoMirrored.Filled.ListAlt,
         "Pagos" to Icons.Default.Payment,
         "Gastos" to Icons.AutoMirrored.Filled.TrendingDown,
-        "Notificaciones" to Icons.Default.Notifications
+        "Notificaciones" to Icons.Default.Notifications,
+        "Temas" to Icons.Default.Palette
     )
 
     val bgColor = MaterialTheme.colorScheme.background
@@ -174,6 +175,7 @@ fun ConfiguracionScreen(
                     3 -> PagosTabContent(viewModel)
                     4 -> GastosTabContent(viewModel)
                     5 -> NotificacionesTabContent(viewModel)
+                    6 -> TemasTabContent(viewModel)
                 }
             }
         }

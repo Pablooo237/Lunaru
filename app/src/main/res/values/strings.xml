@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Lunaru</string>
+    <string name="citas_widget_label">Agenda Lunaru</string>
+    <string name="citas_widget_description">Calendario y citas del día</string>
 </resources>

@@ -82,7 +82,7 @@ fun NotificacionesTabContent(viewModel: SaaSViewModel) {
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             AnimatedVisibility(visible = !hasNotificationPermission) {
@@ -120,12 +120,13 @@ fun NotificacionesTabContent(viewModel: SaaSViewModel) {
             OutlinedTextField(
                 value = corteHour,
                 onValueChange = { corteHour = it },
-                label = { Text("Hora Límite de Corte (Formato 24H)") },
-                placeholder = { Text("Ej: 11 (para las 11:00 AM)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                label = { Text("Hora límite de corte") },
+                placeholder = { Text("Ej: 11 (11:00 AM)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                 enabled = !isAdmin,
                 colors = fieldColors,
                 shape = RoundedCornerShape(12.dp),
+                singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -134,12 +135,13 @@ fun NotificacionesTabContent(viewModel: SaaSViewModel) {
             OutlinedTextField(
                 value = nightNotifyHour,
                 onValueChange = { nightNotifyHour = it },
-                label = { Text("Hora de Envío Nocturno (Formato 24H)") },
-                placeholder = { Text("Ej: 19 (para las 7:00 PM)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                label = { Text("Hora de envío nocturno") },
+                placeholder = { Text("Ej: 19 (7:00 PM)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                 enabled = !isAdmin,
                 colors = fieldColors,
                 shape = RoundedCornerShape(12.dp),
+                singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -148,12 +150,13 @@ fun NotificacionesTabContent(viewModel: SaaSViewModel) {
             OutlinedTextField(
                 value = hoursAhead,
                 onValueChange = { hoursAhead = it },
-                label = { Text("Horas de Antelación") },
+                label = { Text("Horas de antelación") },
                 placeholder = { Text("Ej: 2") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                 enabled = !isAdmin,
                 colors = fieldColors,
                 shape = RoundedCornerShape(12.dp),
+                singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -167,9 +170,13 @@ fun NotificacionesTabContent(viewModel: SaaSViewModel) {
             OutlinedTextField(
                 value = whatsappTemplateText,
                 onValueChange = { whatsappTemplateText = it },
-                label = { Text("Mensaje Base") },
+                label = { Text("Mensaje base") },
                 minLines = 4,
                 maxLines = 6,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                    imeAction = ImeAction.Default,
+                ),
                 enabled = !isAdmin,
                 colors = fieldColors,
                 shape = RoundedCornerShape(12.dp),

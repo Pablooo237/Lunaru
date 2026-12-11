@@ -135,7 +135,9 @@ fun PagosTabContent(viewModel: SaaSViewModel) {
             Card(
                 shape = RoundedCornerShape(AppTheme.dimens.dialogRadius),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .widthIn(max = 520.dp)
+                    .fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier.padding(20.dp),
@@ -146,15 +148,29 @@ fun PagosTabContent(viewModel: SaaSViewModel) {
                         value = newMethod,
                         onValueChange = { newMethod = it },
                         label = { Text("Nombre del Método") },
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Words,
+                            imeAction = ImeAction.Done,
+                        ),
                         colors = appTextFieldColors(),
                         shape = RoundedCornerShape(12.dp),
+                        singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { showAddDialog = false }) {
-                            Text("Cancelar", color = secondaryTextColor)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { showAddDialog = false },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = secondaryTextColor),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp),
+                        ) {
+                            Text("Cancelar")
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
                         Button(
                             onClick = {
                                 if (newMethod.isNotBlank()) {
@@ -171,9 +187,13 @@ fun PagosTabContent(viewModel: SaaSViewModel) {
                                     showAddDialog = false
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                            modifier = Modifier
+                                .weight(1.2f)
+                                .height(48.dp),
                         ) {
-                            Text("Guardar")
+                            Text("Guardar", color = MaterialTheme.colorScheme.onPrimary)
                         }
                     }
                 }

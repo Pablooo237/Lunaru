@@ -129,6 +129,7 @@ fun LoginScreen(
             // Input fields card
             Card(
                 modifier = Modifier
+                    .widthIn(max = 420.dp)
                     .fillMaxWidth()
                     .testTag("login_card"),
                 shape = RoundedCornerShape(24.dp),
@@ -192,7 +193,7 @@ fun LoginScreen(
                             )
                         },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()

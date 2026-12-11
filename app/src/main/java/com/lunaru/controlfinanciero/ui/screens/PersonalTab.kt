@@ -163,7 +163,9 @@ fun PersonalTabContent(viewModel: SaaSViewModel) {
             Card(
                 shape = RoundedCornerShape(AppTheme.dimens.dialogRadius),
                 colors = CardDefaults.cardColors(containerColor = cardBgColor),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .widthIn(max = 520.dp)
+                    .fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier.padding(20.dp),
@@ -180,8 +182,13 @@ fun PersonalTabContent(viewModel: SaaSViewModel) {
                         value = empName,
                         onValueChange = { empName = it },
                         label = { Text("Nombre") },
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Words,
+                            imeAction = ImeAction.Next,
+                        ),
                         colors = appTextFieldColors(),
                         shape = RoundedCornerShape(AppTheme.dimens.fieldRadius),
+                        singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -189,8 +196,13 @@ fun PersonalTabContent(viewModel: SaaSViewModel) {
                         value = empLastName,
                         onValueChange = { empLastName = it },
                         label = { Text("Apellido") },
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Words,
+                            imeAction = ImeAction.Next,
+                        ),
                         colors = appTextFieldColors(),
                         shape = RoundedCornerShape(AppTheme.dimens.fieldRadius),
+                        singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -201,6 +213,7 @@ fun PersonalTabContent(viewModel: SaaSViewModel) {
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                         colors = appTextFieldColors(),
                         shape = RoundedCornerShape(AppTheme.dimens.fieldRadius),
+                        singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -216,7 +229,7 @@ fun PersonalTabContent(viewModel: SaaSViewModel) {
                     Text("Color Distintivo:", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = mainTextColor)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         safeColors.take(6).forEach { colorHex ->
                             val color = Color(colorHex.toColorInt())
@@ -236,7 +249,7 @@ fun PersonalTabContent(viewModel: SaaSViewModel) {
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         safeColors.drop(6).forEach { colorHex ->
                             val color = Color(colorHex.toColorInt())
@@ -257,14 +270,23 @@ fun PersonalTabContent(viewModel: SaaSViewModel) {
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = {
-                            showAddEmployeeDialog = false
-                            editTargetEmployee = null
-                        }) {
-                            Text("Cancelar", color = secondaryTextColor)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                showAddEmployeeDialog = false
+                                editTargetEmployee = null
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = secondaryTextColor),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp),
+                        ) {
+                            Text("Cancelar")
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
                         Button(
                             onClick = {
                                 val commVal = empCommission.toDoubleOrNull() ?: 15.0
@@ -278,9 +300,13 @@ fun PersonalTabContent(viewModel: SaaSViewModel) {
                                     editTargetEmployee = null
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                            modifier = Modifier
+                                .weight(1.2f)
+                                .height(48.dp),
                         ) {
-                            Text("Guardar", color = Color.White)
+                            Text("Guardar", color = MaterialTheme.colorScheme.onPrimary)
                         }
                     }
                 }

@@ -99,6 +99,9 @@ data class SaaSConfig(
     // Métodos que se cuentan físicamente en el arqueo de caja. El resto
     // (transferencias, tarjetas) solo se muestra como referencia.
     var cashMethods: List<String> = listOf("Efectivo"),
+    // Acento visual del negocio (se sincroniza entre los dispositivos de la
+    // cuenta). Valores válidos: EMERALD, ROSE, LAVENDER, CORAL, AQUA, GOLD, WINE.
+    var themeAccent: String = "EMERALD",
 )
 
 /**

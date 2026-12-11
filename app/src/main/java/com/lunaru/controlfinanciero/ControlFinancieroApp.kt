@@ -12,7 +12,24 @@ class ControlFinancieroApp : Application() {
         super.onCreate()
         // Must run before any Firebase service (Auth/Firestore) is first used.
         installAppCheck()
+        prewarmAppCheck()
         container = AppContainer(this)
+    }
+
+    /**
+     * Empieza a pedir el token de App Check mientras se arma la UI. La primera
+     * lectura de Firestore reutiliza ese token en vez de esperar a que termine
+     * el proveedor (Play Integrity) en el arranque.
+     */
+    private fun prewarmAppCheck() {
+        try {
+            FirebaseAppCheck.getInstance().getAppCheckToken(false)
+                .addOnFailureListener { e ->
+                    android.util.Log.w("ControlFinancieroApp", "App Check prewarm failed", e)
+                }
+        } catch (e: Exception) {
+            android.util.Log.w("ControlFinancieroApp", "App Check prewarm skipped", e)
+        }
     }
 
     private fun installAppCheck() {

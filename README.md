@@ -8,6 +8,8 @@ App Android de gestión financiera y de citas para negocios (salones/estética).
 
 - **Dashboard**: balance mensual, ingresos/egresos, desglose por método de pago, comisiones de personal.
 - **Citas**: calendario mensual, línea de tiempo por día, recordatorios por WhatsApp + notificación local (WorkManager).
+- **Widget de agenda**: calendario del mes en la pantalla de inicio, con un punto solo en los días que tienen citas y el detalle del día (hora, clienta, servicio y colaboradora).
+- **Temas**: 7 acentos visuales (Esmeralda, Rosa, Lavanda, Coral, Aqua, Dorado y Vino) sincronizados por negocio.
 - **Historial**: transacciones con filtros por tipo/empleado/método de pago/fecha y búsqueda.
 - **Caja** (dentro del menú **Más**): arqueo diario del efectivo, cierre con conteo, notas y diferencia;
   vistas de día, semana (lunes a domingo) y mes, con aviso de días sin cierre o con diferencia y acceso a
@@ -77,6 +79,20 @@ App Android de gestión financiera y de citas para negocios (salones/estética).
 - La vista **Mes** no borra ni reinicia datos: solo muestra el consolidado del mes elegido. Se puede volver
   a meses anteriores con las flechas o tocando el título.
 - Las reglas nuevas de `cierres` deben desplegarse antes de usar la función:
+  ```bash
+  firebase deploy --only firestore:rules
+  ```
+
+## Temas y widget
+
+- **Opciones → Temas** permite elegir modo claro/oscuro/sistema y el color de acento del negocio.
+- El acento se guarda como `themeAccent` en `negocios/{uid}/configuracion/notificaciones`; se sincroniza
+  en tiempo real con los demás dispositivos del negocio y también se aplica al widget.
+- Valores válidos: `EMERALD`, `ROSE`, `LAVENDER`, `CORAL`, `AQUA`, `GOLD`, `WINE`.
+- El widget **Agenda Lunaru** se agrega desde el botón **Agregar widget** en la pantalla de Citas (Android 8+)
+  o desde el menú de widgets del escritorio. Muestra el mes con puntos solo en días con citas y el detalle
+  del día seleccionado.
+- Las reglas nuevas validan el campo `themeAccent`. Después de actualizar el proyecto, desplegarlas:
   ```bash
   firebase deploy --only firestore:rules
   ```

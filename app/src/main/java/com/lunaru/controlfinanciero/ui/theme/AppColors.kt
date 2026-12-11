@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.Color
 
 /**
  * Colores semánticos adicionales al esquema Material 3.
- * Se resuelven según el tema (claro/oscuro) en [MyApplicationTheme].
+ * Se resuelven según el tema (claro/oscuro) y el acento elegido en [MyApplicationTheme].
  */
 @Immutable
 data class AppColors(
@@ -26,36 +26,41 @@ data class AppColors(
     val toastSuccessIcon: Color = Color.Unspecified,
 )
 
-internal val LightAppColors = AppColors(
-    positive = PositiveLight,
-    negative = NegativeLight,
-    positiveContainer = PositiveContainerLight,
-    negativeContainer = NegativeContainerLight,
-    onPositiveContainer = OnPositiveContainerLight,
-    onNegativeContainer = OnNegativeContainerLight,
-    whatsapp = WhatsAppGreen,
-    gradientStart = BrandCharcoal,
-    gradientEnd = BrandEmeraldDeep,
-    surfaceElevated = SurfaceElevatedLight,
-    toastSuccessContainer = ToastSuccessContainer,
-    toastSuccessContent = ToastSuccessContent,
-    toastSuccessIcon = ToastSuccessIcon,
-)
+internal fun appColorsFor(accent: AppAccent, dark: Boolean): AppColors = if (dark) {
+    AppColors(
+        positive = PositiveDark,
+        negative = NegativeDark,
+        positiveContainer = PositiveContainerDark,
+        negativeContainer = NegativeContainerDark,
+        onPositiveContainer = OnPositiveContainerDark,
+        onNegativeContainer = OnNegativeContainerDark,
+        whatsapp = WhatsAppGreen,
+        gradientStart = BrandCharcoalDark,
+        gradientEnd = accent.darkGradientEnd,
+        surfaceElevated = SurfaceElevatedDark,
+        toastSuccessContainer = ToastSuccessContainer,
+        toastSuccessContent = ToastSuccessContent,
+        toastSuccessIcon = ToastSuccessIcon,
+    )
+} else {
+    AppColors(
+        positive = PositiveLight,
+        negative = NegativeLight,
+        positiveContainer = PositiveContainerLight,
+        negativeContainer = NegativeContainerLight,
+        onPositiveContainer = OnPositiveContainerLight,
+        onNegativeContainer = OnNegativeContainerLight,
+        whatsapp = WhatsAppGreen,
+        gradientStart = BrandCharcoal,
+        gradientEnd = accent.lightGradientEnd,
+        surfaceElevated = SurfaceElevatedLight,
+        toastSuccessContainer = ToastSuccessContainer,
+        toastSuccessContent = ToastSuccessContent,
+        toastSuccessIcon = ToastSuccessIcon,
+    )
+}
 
-internal val DarkAppColors = AppColors(
-    positive = PositiveDark,
-    negative = NegativeDark,
-    positiveContainer = PositiveContainerDark,
-    negativeContainer = NegativeContainerDark,
-    onPositiveContainer = OnPositiveContainerDark,
-    onNegativeContainer = OnNegativeContainerDark,
-    whatsapp = WhatsAppGreen,
-    gradientStart = BrandCharcoalDark,
-    gradientEnd = BrandEmeraldDeepDark,
-    surfaceElevated = SurfaceElevatedDark,
-    toastSuccessContainer = ToastSuccessContainer,
-    toastSuccessContent = ToastSuccessContent,
-    toastSuccessIcon = ToastSuccessIcon,
-)
+/** Valores por defecto para previews o usos fuera de [MyApplicationTheme]. */
+internal val DefaultAppColors = appColorsFor(AppAccent.default, dark = false)
 
-val LocalAppColors = staticCompositionLocalOf { LightAppColors }
+val LocalAppColors = staticCompositionLocalOf { DefaultAppColors }

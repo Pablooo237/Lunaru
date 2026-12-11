@@ -57,11 +57,12 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val themeMode by viewModel.themeMode.collectAsState()
+            val accentKey by viewModel.accentKey.collectAsState()
             val updateState by updateViewModel.state.collectAsState()
 
             LaunchedEffect(Unit) { updateViewModel.checkForUpdate() }
 
-            MyApplicationTheme(themeMode = themeMode) {
+            MyApplicationTheme(themeMode = themeMode, accentKey = accentKey) {
                 MainContainer(viewModel = viewModel)
 
                 if (updateState.shouldBlock) {

@@ -2,17 +2,19 @@ package com.lunaru.controlfinanciero.ui.theme
 
 import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
-private val DarkColorScheme = darkColorScheme(
+private val BaseDarkColorScheme = darkColorScheme(
     primary = BrandMintDark,
     secondary = PositiveDark,
     tertiary = NegativeDark,
@@ -35,7 +37,7 @@ private val DarkColorScheme = darkColorScheme(
     onErrorContainer = Color(0xFFFCA5A5),
 )
 
-private val LightColorScheme = lightColorScheme(
+private val BaseLightColorScheme = lightColorScheme(
     primary = BrandMintLight,
     secondary = PositiveLight,
     tertiary = NegativeLight,
@@ -58,6 +60,19 @@ private val LightColorScheme = lightColorScheme(
     onErrorContainer = Color(0xFFB91C1C),
 )
 
+private fun colorSchemeFor(accent: AppAccent, dark: Boolean): ColorScheme {
+    val base = if (dark) BaseDarkColorScheme else BaseLightColorScheme
+    val primary = if (dark) accent.darkPrimary else accent.lightPrimary
+    return base.copy(
+        primary = primary,
+        onPrimary = if (dark) accent.darkOnPrimary else Color.White,
+        primaryContainer = if (dark) accent.darkPrimaryContainer else accent.lightPrimaryContainer,
+        onPrimaryContainer = if (dark) accent.darkOnPrimaryContainer else accent.lightOnPrimaryContainer,
+        inversePrimary = if (dark) accent.lightPrimary else accent.darkPrimary,
+        surfaceTint = primary,
+    )
+}
+
 /** Acceso cómodo a los tokens de la app: `AppTheme.colors`, `AppTheme.typography`, `AppTheme.dimens`. */
 object AppTheme {
     val colors: AppColors
@@ -71,6 +86,7 @@ object AppTheme {
 @Composable
 fun MyApplicationTheme(
     themeMode: String = "SYSTEM",
+    accentKey: String = AppAccent.default.key,
     content: @Composable () -> Unit,
 ) {
     val darkTheme = when (themeMode) {
@@ -79,8 +95,9 @@ fun MyApplicationTheme(
         else -> isSystemInDarkTheme()
     }
 
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
-    val appColors = if (darkTheme) DarkAppColors else LightAppColors
+    val accent = remember(accentKey) { AppAccent.fromKey(accentKey) }
+    val colorScheme = remember(accent, darkTheme) { colorSchemeFor(accent, darkTheme) }
+    val appColors = remember(accent, darkTheme) { appColorsFor(accent, darkTheme) }
 
     val view = LocalView.current
     if (!view.isInEditMode) {

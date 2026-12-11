@@ -42,6 +42,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -201,6 +203,10 @@ fun CajaDiaView(
                         placeholder = { Text("Ej.: se dejó cambio, faltó un vuelto, etc.") },
                         minLines = 2,
                         maxLines = 4,
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Sentences,
+                            imeAction = ImeAction.Default,
+                        ),
                         colors = appTextFieldColors(),
                         shape = RoundedCornerShape(AppTheme.dimens.fieldRadius),
                         modifier = Modifier
@@ -390,10 +396,11 @@ private fun ConteoCard(
         OutlinedTextField(
             value = saldoInicialText,
             onValueChange = onSaldoChange,
-            label = { Text("Fondo inicial (con cuánto abrió la caja)") },
+            label = { Text("Fondo inicial") },
+            placeholder = { Text("Con cuánto abrió la caja") },
             prefix = { Text("$") },
             singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
             colors = appTextFieldColors(),
             shape = RoundedCornerShape(AppTheme.dimens.fieldRadius),
             enabled = !readOnly,
@@ -416,7 +423,7 @@ private fun ConteoCard(
             label = { Text("Efectivo contado") },
             prefix = { Text("$") },
             singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
             colors = appTextFieldColors(),
             shape = RoundedCornerShape(AppTheme.dimens.fieldRadius),
             enabled = !readOnly,

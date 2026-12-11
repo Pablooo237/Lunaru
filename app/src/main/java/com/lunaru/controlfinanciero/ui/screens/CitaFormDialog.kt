@@ -61,6 +61,7 @@ fun CitaFormDialog(
     employees: List<Empleado>,
     services: List<Servicio>,
     initialCita: Cita? = null,
+    initialDateStr: String? = null,
     onDismiss: () -> Unit,
     onRegisterClient: (String, String, String, onAlreadyExists: () -> Unit, onSuccess: () -> Unit) -> Unit,
     onSave: (Cliente?, String, String, String, Empleado?, String, String, Int) -> Unit
@@ -99,7 +100,15 @@ fun CitaFormDialog(
     var employeeExpanded by remember { mutableStateOf(false) }
     var durationExpanded by remember { mutableStateOf(false) }
 
-    var appointmentDateInput by remember { mutableStateOf(initialCita?.fecha ?: SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())) }
+    // Al agendar desde el calendario, la fecha del día seleccionado ya viene
+    // cargada; el selector de fecha sigue disponible para cambiarla.
+    var appointmentDateInput by remember {
+        mutableStateOf(
+            initialCita?.fecha
+                ?: initialDateStr
+                ?: SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()),
+        )
+    }
 
     // Parse existing time once so the TimePicker opens at the appointment's real hour
     // (previously parsed too late, after rememberTimePickerState captured the default 10:00).
@@ -198,7 +207,7 @@ fun CitaFormDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item {
                     Text(
@@ -257,7 +266,7 @@ fun CitaFormDialog(
                                                 selectedClient = null
                                             }
                                         },
-                                        label = { Text("Nombre del Cliente/a") },
+                                        label = { Text("Buscar clienta", maxLines = 1) },
                                         placeholder = { Text("Escribe para buscar...") },
                                         leadingIcon = { Icon(Icons.Default.Person, "Cliente", tint = MaterialTheme.colorScheme.primary) },
                                         trailingIcon = {
@@ -273,8 +282,9 @@ fun CitaFormDialog(
                                         colors = appTextFieldColors(),
                                         keyboardOptions = KeyboardOptions(
                                             capitalization = KeyboardCapitalization.Sentences,
-                                            imeAction = ImeAction.Done
+                                            imeAction = ImeAction.Search
                                         ),
+                                        singleLine = true,
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     )
@@ -312,13 +322,14 @@ fun CitaFormDialog(
                                 // --- TAB: REGISTER NEW CLIENT ---
                                 Column(
                                     modifier = Modifier.fillMaxWidth(),
-                                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     OutlinedTextField(
                                         value = inlineName,
                                         onValueChange = { inlineName = it },
                                         label = { Text("Nombre *") },
                                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
+                                        singleLine = true,
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.fillMaxWidth(),
                                         colors = appTextFieldColors(),
@@ -328,6 +339,7 @@ fun CitaFormDialog(
                                         onValueChange = { inlineLastName = it },
                                         label = { Text("Apellido *") },
                                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
+                                        singleLine = true,
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.fillMaxWidth(),
                                         colors = appTextFieldColors(),
@@ -338,6 +350,7 @@ fun CitaFormDialog(
                                         label = { Text("Celular *") },
                                         placeholder = { Text("Ej: 0991234567") },
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
+                                        singleLine = true,
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.fillMaxWidth(),
                                         colors = appTextFieldColors(),

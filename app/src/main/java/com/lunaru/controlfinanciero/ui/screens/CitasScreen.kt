@@ -4,7 +4,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.net.toUri
 import androidx.core.graphics.toColorInt
-import android.content.res.Configuration
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -28,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +50,7 @@ import com.lunaru.controlfinanciero.ui.components.EmptyState
 import com.lunaru.controlfinanciero.ui.components.CollectAppEvents
 import com.lunaru.controlfinanciero.ui.components.AppToastHost
 import com.lunaru.controlfinanciero.ui.components.rememberToastState
+import com.lunaru.controlfinanciero.widget.requestPinCitasWidget
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -71,9 +70,6 @@ fun CitasScreen(
     val localConfig by viewModel.config.collectAsState()
     val negocio by viewModel.negocioInfo.collectAsState()
     val isAdmin by viewModel.isAdmin.collectAsState()
-
-    val configuration = LocalConfiguration.current
-    val isWideLandscape = (configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) && (configuration.screenWidthDp >= 600)
 
     val cardBgColor = MaterialTheme.colorScheme.surface
     val bgColor = MaterialTheme.colorScheme.background
@@ -168,125 +164,84 @@ fun CitasScreen(
                 .padding(innerPadding)
                 .background(bgColor)
         ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                AssistChip(
+                    onClick = {
+                        val pinned = requestPinCitasWidget(context)
+                        if (!pinned) {
+                            toastState.show(
+                                "Mantené presionado el escritorio › Widgets › Lunaru",
+                                isError = false,
+                            )
+                        }
+                    },
+                    label = { Text("Agregar widget", fontSize = 11.sp) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Widgets,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                )
+            }
+
             if (viewMode == "LIST") {
-                if (isWideLandscape) {
-                    Row(modifier = Modifier.fillMaxSize()) {
-                        // Left Pane: Calendar
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .verticalScroll(rememberScrollState()),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    item {
+                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                             MonthCalendarGrid(
                                 selectedDateStr = selectedDateStr,
                                 onDateSelected = { selectedDateStr = it },
                                 hasAppointmentsForDate = { date -> appointments.any { it.fecha == date } },
-                                modifier = Modifier.widthIn(max = 400.dp)
+                                modifier = Modifier.widthIn(max = 450.dp)
                             )
-                        }
-
-                        VerticalDivider(color = borderColor)
-
-                        // Right Pane: Appointments
-                        LazyColumn(
-                            modifier = Modifier
-                                .weight(1.2f)
-                                .fillMaxHeight(),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            item {
-                                Text(
-                                    text = "CITAS PARA EL DÍA",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = secondaryTextColor,
-                                    modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
-                                    letterSpacing = 1.sp
-                                )
-                            }
-
-                            if (sortedAppointmentsForDay.isEmpty()) {
-                                item {
-                                    EmptyState(
-                                    icon = Icons.AutoMirrored.Filled.EventNote,
-                                    message = "No hay citas para esta fecha",
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                }
-                            } else {
-                                items(sortedAppointmentsForDay) { appointment ->
-                                    AppointmentCard(
-                                        appointment = appointment,
-                                        employees = employees,
-                                        cardBgColor = cardBgColor,
-                                        borderColor = borderColor,
-                                        mainTextColor = mainTextColor,
-                                        secondaryTextColor = secondaryTextColor,
-                                        localConfig = localConfig,
-                                        negocio = negocio,
-                                        context = context,
-                                        onEdit = { editTargetCita = appointment },
-                                        onDelete = { citaToDelete = appointment },
-                                        readOnly = isAdmin
-                                    )
-                                }
-                            }
                         }
                     }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        item {
-                            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                                MonthCalendarGrid(
-                                    selectedDateStr = selectedDateStr,
-                                    onDateSelected = { selectedDateStr = it },
-                                    hasAppointmentsForDate = { date -> appointments.any { it.fecha == date } },
-                                    modifier = Modifier.widthIn(max = 450.dp)
-                                )
-                            }
-                        }
 
+                    item {
+                        Text(
+                            text = "CITAS PARA EL DÍA",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = secondaryTextColor,
+                            modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
+                            letterSpacing = 1.sp
+                        )
+                    }
+
+                    if (sortedAppointmentsForDay.isEmpty()) {
                         item {
-                            Text(
-                                text = "CITAS PARA EL DÍA",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = secondaryTextColor,
-                                modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
-                                letterSpacing = 1.sp
+                            EmptyState(
+                                icon = Icons.AutoMirrored.Filled.EventNote,
+                                message = "No hay citas para esta fecha",
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
-
-                        if (sortedAppointmentsForDay.isEmpty()) {
-                            item {
-                                EmptyState(
-                                    icon = Icons.AutoMirrored.Filled.EventNote,
-                                    message = "No hay citas para esta fecha",
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        } else {
-                            items(sortedAppointmentsForDay) { appointment ->
-                                AppointmentCard(
-                                    appointment = appointment,
-                                    employees = employees,
-                                    cardBgColor = cardBgColor,
-                                    borderColor = borderColor,
-                                    mainTextColor = mainTextColor,
-                                    secondaryTextColor = secondaryTextColor,
-                                    localConfig = localConfig,
-                                    negocio = negocio,
-                                    context = context,
-                                    onEdit = { editTargetCita = appointment },
-                                    onDelete = { citaToDelete = appointment },
-                                    readOnly = isAdmin
-                                )
-                            }
+                    } else {
+                        items(sortedAppointmentsForDay) { appointment ->
+                            AppointmentCard(
+                                appointment = appointment,
+                                employees = employees,
+                                cardBgColor = cardBgColor,
+                                borderColor = borderColor,
+                                mainTextColor = mainTextColor,
+                                secondaryTextColor = secondaryTextColor,
+                                localConfig = localConfig,
+                                negocio = negocio,
+                                context = context,
+                                onEdit = { editTargetCita = appointment },
+                                onDelete = { citaToDelete = appointment },
+                                readOnly = isAdmin
+                            )
                         }
                     }
                 }
@@ -315,6 +270,7 @@ fun CitasScreen(
             clients = clients,
             employees = employees,
             services = services,
+            initialDateStr = selectedDateStr,
             onDismiss = { showAddCitaDialog = false },
             onRegisterClient = { n, a, c, onAlreadyExists, onSuccess ->
                 viewModel.saveCliente(

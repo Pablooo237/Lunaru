@@ -117,7 +117,9 @@ fun GastosTabContent(viewModel: SaaSViewModel) {
             Card(
                 shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .widthIn(max = 520.dp)
+                    .fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier.padding(20.dp),
@@ -128,15 +130,29 @@ fun GastosTabContent(viewModel: SaaSViewModel) {
                         value = newCategory,
                         onValueChange = { newCategory = it },
                         label = { Text("Nombre de la Categoría") },
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Words,
+                            imeAction = ImeAction.Done,
+                        ),
                         colors = appTextFieldColors(),
                         shape = RoundedCornerShape(12.dp),
+                        singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { showAddDialog = false }) {
-                            Text("Cancelar", color = secondaryTextColor)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { showAddDialog = false },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = secondaryTextColor),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp),
+                        ) {
+                            Text("Cancelar")
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
                         Button(
                             onClick = {
                                 if (newCategory.isNotBlank()) {
@@ -153,9 +169,13 @@ fun GastosTabContent(viewModel: SaaSViewModel) {
                                     showAddDialog = false
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                            modifier = Modifier
+                                .weight(1.2f)
+                                .height(48.dp),
                         ) {
-                            Text("Guardar")
+                            Text("Guardar", color = MaterialTheme.colorScheme.onPrimary)
                         }
                     }
                 }

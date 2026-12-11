@@ -137,7 +137,9 @@ fun ClientesTabContent(viewModel: SaaSViewModel) {
             Card(
                 shape = RoundedCornerShape(AppTheme.dimens.dialogRadius),
                 colors = CardDefaults.cardColors(containerColor = cardBgColor),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .widthIn(max = 520.dp)
+                    .fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier.padding(20.dp),
@@ -157,6 +159,7 @@ fun ClientesTabContent(viewModel: SaaSViewModel) {
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
                         colors = appTextFieldColors(),
                         shape = RoundedCornerShape(AppTheme.dimens.fieldRadius),
+                        singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -167,6 +170,7 @@ fun ClientesTabContent(viewModel: SaaSViewModel) {
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
                         colors = appTextFieldColors(),
                         shape = RoundedCornerShape(AppTheme.dimens.fieldRadius),
+                        singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -177,6 +181,7 @@ fun ClientesTabContent(viewModel: SaaSViewModel) {
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
                         colors = appTextFieldColors(),
                         shape = RoundedCornerShape(AppTheme.dimens.fieldRadius),
+                        singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -202,17 +207,24 @@ fun ClientesTabContent(viewModel: SaaSViewModel) {
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = {
-                            showAddClientDialog = false
-                            editTargetClient = null
-                            duplicateError = false
-                        }) {
-                            Text("Cancelar", color = secondaryTextColor)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                showAddClientDialog = false
+                                editTargetClient = null
+                                duplicateError = false
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = secondaryTextColor),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp),
+                        ) {
+                            Text("Cancelar")
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
                         Button(
                             onClick = {
                                 if (cliName.isNotBlank() && cliLastName.isNotBlank() && cliCell.isNotBlank()) {
@@ -238,9 +250,13 @@ fun ClientesTabContent(viewModel: SaaSViewModel) {
                                     }
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                            modifier = Modifier
+                                .weight(1.2f)
+                                .height(48.dp),
                         ) {
-                            Text("Guardar", color = Color.White)
+                            Text("Guardar", color = MaterialTheme.colorScheme.onPrimary)
                         }
                     }
                 }

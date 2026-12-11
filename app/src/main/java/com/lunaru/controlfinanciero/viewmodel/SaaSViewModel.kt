@@ -8,14 +8,18 @@ import androidx.lifecycle.viewModelScope
 import com.lunaru.controlfinanciero.ControlFinancieroApp
 import com.lunaru.controlfinanciero.data.*
 import com.lunaru.controlfinanciero.notification.NotificationScheduler
+import com.lunaru.controlfinanciero.ui.theme.AppAccent
 import com.lunaru.controlfinanciero.util.Phone
+import com.lunaru.controlfinanciero.widget.updateCitasWidget
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
 class SaaSViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val repository = (application as ControlFinancieroApp).container.repository
+    private val container = (application as ControlFinancieroApp).container
+    private val repository = container.repository
+    private val startupCache = container.startupCache
     private val themePrefs = application.getSharedPreferences("app_theme_prefs", Context.MODE_PRIVATE)
 
     // Expose flows from Repository
@@ -78,6 +82,16 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
     // Theme state ("LIGHT", "DARK", "SYSTEM")
     private val _themeMode = MutableStateFlow(themePrefs.getString("theme_mode", "SYSTEM") ?: "SYSTEM")
     val themeMode: StateFlow<String> = _themeMode.asStateFlow()
+
+    // Acento visual del negocio (se sincroniza vía SaaSConfig.themeAccent).
+    // Si el repositorio ya resolvió el negocio activo, arrancamos con su acento
+    // cacheado para no mostrar primero el color de otro negocio.
+    private val _accentKey = MutableStateFlow(
+        repository.activeNegocioId.value
+            ?.let { startupCache.accent(it) }
+            ?: startupCache.lastAccent(),
+    )
+    val accentKey: StateFlow<String> = _accentKey.asStateFlow()
 
     // Auth forms & UI state (private mutables exposed as read-only flows)
     private val _loginError = MutableStateFlow<String?>(null)
@@ -153,8 +167,10 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
         monthStr
     }
 
-    // Licensed state (fail-closed: LOADING until the license document is confirmed)
-    private val _licenseState = MutableStateFlow(value = LicenseState.LOADING)
+    // Licensed state (fail-closed: LOADING until the license document is confirmed).
+    // Si el repositorio ya tiene una licencia cacheada, arrancamos ACTIVE/LOCKED
+    // sin esperar el primer snapshot y evitamos el parpadeo del spinner.
+    private val _licenseState = MutableStateFlow(resolveLicenseState(repository.negocioInfo.value))
     val licenseState: StateFlow<LicenseState> = _licenseState.asStateFlow()
 
     // --- CAJA (arqueo y cierres) ---
@@ -196,12 +212,45 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
         // Collect license info in real-time. Fail-closed: stay LOADING until confirmed.
         viewModelScope.launch {
             negocioInfo.collect { negocio ->
-                if (negocio != null) {
-                    val isSuspended = negocio.estadoLicencia == "SUSPENDIDO"
-                    val isExpired = (negocio.fechaVencimiento.time > 0) && (System.currentTimeMillis() > negocio.fechaVencimiento.time)
-                    _licenseState.value = if (isSuspended || isExpired) LicenseState.LOCKED else LicenseState.ACTIVE
-                } else {
-                    _licenseState.value = LicenseState.LOADING
+                _licenseState.value = resolveLicenseState(negocio)
+            }
+        }
+
+        // El widget necesita saber cuándo cambió el negocio activo (por ejemplo,
+        // al terminar el login de una dueña o al elegir otro negocio como admin).
+        viewModelScope.launch {
+            var previousNegocioId: String? = null
+            activeNegocioId.collect { negocioId ->
+                if (negocioId != previousNegocioId) {
+                    previousNegocioId = negocioId
+                    // También se refresca al cerrar sesión (null) para que el
+                    // widget no siga mostrando la agenda anterior.
+                    updateCitasWidget(getApplication())
+                }
+            }
+        }
+
+        // Keep the accent in sync with the business config. While the config is
+        // still loading we use the local cache so the first frame already has
+        // the right color instead of flashing the emerald default.
+        viewModelScope.launch {
+            combine(activeNegocioId, repository.configLoaded, config) { id, loaded, cfg ->
+                Triple(id, loaded, cfg)
+            }.collect { (id, loaded, cfg) ->
+                when {
+                    id == null -> _accentKey.value = startupCache.lastAccent()
+                    !loaded -> {
+                        _accentKey.value = startupCache.accent(id) ?: AppAccent.default.key
+                    }
+                    else -> {
+                        val key = AppAccent.fromKey(cfg.themeAccent).key
+                        val changed = _accentKey.value != key
+                        _accentKey.value = key
+                        startupCache.saveAccent(id, key)
+                        if (changed) {
+                            updateCitasWidget(getApplication())
+                        }
+                    }
                 }
             }
         }
@@ -218,6 +267,43 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
         _themeMode.value = mode
     }
 
+    /**
+     * Cambia el acento del negocio. Se aplica de inmediato en este teléfono y
+     * se guarda en la configuración compartida para que las demás personas del
+     * negocio lo reciban en tiempo real.
+     */
+    fun setThemeAccent(accentKey: String) {
+        if (isAdmin.value) {
+            viewModelScope.launch { _events.emit(AppEvent.Error("Modo revisión: solo lectura.")) }
+            return
+        }
+        if (!repository.configLoaded.value) {
+            viewModelScope.launch { _events.emit(AppEvent.Error("Esperá a que cargue la configuración.")) }
+            return
+        }
+        val key = AppAccent.fromKey(accentKey).key
+        val negocioId = activeNegocioId.value
+        if (negocioId == null) {
+            _accentKey.value = key
+            startupCache.saveLastAccent(key)
+            return
+        }
+        val previous = _accentKey.value
+        if (previous == key) return
+        _accentKey.value = key
+        startupCache.saveAccent(negocioId, key)
+        viewModelScope.launch {
+            try {
+                repository.updateThemeAccent(key)
+                updateCitasWidget(getApplication())
+            } catch (e: Exception) {
+                _accentKey.value = previous
+                startupCache.saveAccent(negocioId, previous)
+                _events.emit(AppEvent.Error(e.localizedMessage ?: "No se pudo guardar el tema."))
+            }
+        }
+    }
+
     // --- AUTHENTICATION ACTIONS ---
     fun login(email: String, pass: String, onSuccess: () -> Unit) {
         _loginLoading.value = true
@@ -228,6 +314,7 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
             onSuccess = {
                 _loginLoading.value = false
                 onSuccess()
+                viewModelScope.launch { updateCitasWidget(getApplication()) }
             },
         ) { err ->
             _loginLoading.value = false
@@ -239,18 +326,21 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
         repository.logout()
         // Reset view filters so the next session doesn't inherit the previous one
         resetSessionFilters()
+        viewModelScope.launch { updateCitasWidget(getApplication()) }
     }
 
     // --- ADMIN BUSINESS SELECTION ---
     fun selectNegocio(negocioId: String) {
         repository.selectNegocio(negocioId)
         resetSessionFilters()
+        viewModelScope.launch { updateCitasWidget(getApplication()) }
     }
 
     // Returns to the selector without signing out.
     fun backToSelector() {
         repository.backToNegocioSelector()
         resetSessionFilters()
+        viewModelScope.launch { updateCitasWidget(getApplication()) }
     }
 
     fun retryAdminNegocios() {
@@ -262,6 +352,14 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
         clearHistoryFilters()
         _cajaFecha.value = DayKey.current()
         _cajaVista.value = CajaVista.DIA
+    }
+
+    private fun resolveLicenseState(negocio: Negocio?): LicenseState {
+        if (negocio == null) return LicenseState.LOADING
+        val isSuspended = negocio.estadoLicencia == "SUSPENDIDO"
+        val isExpired = (negocio.fechaVencimiento.time > 0) &&
+            (System.currentTimeMillis() > negocio.fechaVencimiento.time)
+        return if (isSuspended || isExpired) LicenseState.LOCKED else LicenseState.ACTIVE
     }
 
     fun refreshLicenseManually() {
@@ -501,6 +599,7 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
             if (config.value.appointmentWhatsappCopy) {
                 _appointmentCopyEvents.emit(savedCita)
             }
+            updateCitasWidget(getApplication())
         }
     }
 
@@ -508,6 +607,7 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
         launchOp("Cita actualizada con éxito") {
             repository.updateCita(cita)
             NotificationScheduler.scheduleNotification(getApplication(), cita, config.value)
+            updateCitasWidget(getApplication())
         }
     }
 
@@ -515,6 +615,7 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
         launchOp("Cita eliminada") {
             repository.deleteCita(citaId)
             NotificationScheduler.cancelNotification(getApplication(), citaId)
+            updateCitasWidget(getApplication())
         }
     }
 
