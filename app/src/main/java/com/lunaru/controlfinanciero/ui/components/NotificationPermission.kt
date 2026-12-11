@@ -1,6 +1,8 @@
 package com.lunaru.controlfinanciero.ui.components
 
 import android.Manifest
+import android.app.AlarmManager
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.runtime.Composable
@@ -37,6 +39,35 @@ fun rememberHasNotificationPermission(): Boolean {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     return granted
+}
+
+/**
+ * Comprueba si la app puede programar alarmas exactas. En Android 12+ el
+ * usuario debe habilitar "Alarmas y recordatorios" para que los recordatorios
+ * lleguen a la hora exacta aunque la app esté cerrada.
+ */
+@Composable
+fun rememberCanScheduleExactAlarms(): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+    val context = LocalContext.current
+    var granted by remember { mutableStateOf(canScheduleExactAlarms(context)) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                granted = canScheduleExactAlarms(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    return granted
+}
+
+private fun canScheduleExactAlarms(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+    val manager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return false
+    return manager.canScheduleExactAlarms()
 }
 
 private fun checkNotificationPermission(context: android.content.Context): Boolean {

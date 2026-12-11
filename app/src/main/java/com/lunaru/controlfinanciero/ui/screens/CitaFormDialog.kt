@@ -45,6 +45,7 @@ import com.lunaru.controlfinanciero.ui.components.ConfirmDeleteDialog
 import com.lunaru.controlfinanciero.ui.components.DatePickerDialogCustom
 import com.lunaru.controlfinanciero.ui.components.MonthCalendarGrid
 import com.lunaru.controlfinanciero.ui.components.appTextFieldColors
+import com.lunaru.controlfinanciero.util.Alphabetical
 import com.lunaru.controlfinanciero.viewmodel.SaaSViewModel
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
@@ -90,15 +91,25 @@ fun CitaFormDialog(
     }
     var serviceExpanded by remember { mutableStateOf(false) }
 
-    var duration by remember { mutableStateOf(initialCita?.duracion?.toString() ?: "60") }
-    
+    var duration by remember {
+        mutableStateOf(initialCita?.duracion?.takeIf { it > 0 }?.toString() ?: "60")
+    }
+
+    // Al cambiar la selección de servicios, suma las duraciones configuradas.
+    // Si ningún servicio tiene duración, conserva el valor manual actual.
+    fun recalculateDurationFromServices() {
+        val total = selectedServices.sumOf { it.duracionMin.coerceAtLeast(0) }
+        if (total > 0) {
+            duration = total.toString()
+        }
+    }
+
     var selectedEmployee by remember { 
         mutableStateOf(
             employees.find { it.id == initialCita?.empleadoId }
         ) 
     }
     var employeeExpanded by remember { mutableStateOf(false) }
-    var durationExpanded by remember { mutableStateOf(false) }
 
     // Al agendar desde el calendario, la fecha del día seleccionado ya viene
     // cargada; el selector de fecha sigue disponible para cambiarla.
@@ -134,10 +145,7 @@ fun CitaFormDialog(
 
     // Sort services: Emojis/Symbols first, then alphabetical
     val sortedServices = remember(services) {
-        services.sortedWith(compareBy<Servicio> {
-            val firstChar = it.nombre.trim().firstOrNull()
-            if (firstChar != null && !firstChar.isLetterOrDigit()) 0 else 1
-        }.thenBy { it.nombre.trim().lowercase() })
+        services.sortedWith(Alphabetical.comparator { it.nombre })
     }
 
     val dialogBg = MaterialTheme.colorScheme.surface
@@ -428,7 +436,8 @@ fun CitaFormDialog(
                         
                         ExposedDropdownMenuBox(
                             expanded = serviceExpanded,
-                            onExpandedChange = { serviceExpanded = !serviceExpanded }
+                            onExpandedChange = { serviceExpanded = !serviceExpanded },
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
                             OutlinedTextField(
                                 readOnly = true,
@@ -441,7 +450,8 @@ fun CitaFormDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .menuAnchor(MenuAnchorType.PrimaryNotEditable),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RoundedCornerShape(12.dp),
+                                singleLine = true,
                             )
                             ExposedDropdownMenu(
                                 expanded = serviceExpanded,
@@ -459,13 +469,18 @@ fun CitaFormDialog(
                                             text = {
                                                 Row(
                                                     modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                                    verticalAlignment = Alignment.CenterVertically
+                                                    verticalAlignment = Alignment.CenterVertically,
                                                 ) {
-                                                    Text("${serv.nombre} (${formatCurrency.format(serv.precio)})")
                                                     Checkbox(
                                                         checked = isSelected,
-                                                        onCheckedChange = null // Handled by DropdownMenuItem onClick
+                                                        onCheckedChange = null, // Handled by DropdownMenuItem onClick
+                                                    )
+                                                    Spacer(modifier = Modifier.width(8.dp))
+                                                    Text(
+                                                        text = "${serv.nombre} (${formatCurrency.format(serv.precio)})",
+                                                        modifier = Modifier.weight(1f),
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis,
                                                     )
                                                 }
                                             },
@@ -475,6 +490,7 @@ fun CitaFormDialog(
                                                 } else {
                                                     selectedServices.add(serv)
                                                 }
+                                                recalculateDurationFromServices()
                                                 if (showError && selectedServices.isNotEmpty()) showError = false
                                             }
                                         )
@@ -482,53 +498,36 @@ fun CitaFormDialog(
                                 }
                             }
                         }
+                        val selectedWithoutDuration = selectedServices.filter { it.duracionMin <= 0 }
+                        if (selectedWithoutDuration.isNotEmpty()) {
+                            Text(
+                                text = "Sin duración configurada: ${selectedWithoutDuration.joinToString(", ") { it.nombre }}",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 6.dp),
+                            )
+                        }
                     }
 
-                    // --- DURATION FIELD (DROPDOWN) ---
+                    // --- DURATION FIELD (MINUTOS) ---
                     item {
-                        val durationOptions = listOf(
-                            "30 min" to "30",
-                            "1 hora" to "60",
-                            "1 hora 30 min" to "90",
-                            "2 horas" to "120",
-                            "2 horas 30 min" to "150",
-                            "3 horas" to "180",
-                            "3 horas 30 min" to "210",
-                            "4 horas" to "240"
+                        OutlinedTextField(
+                            value = duration,
+                            onValueChange = { value ->
+                                duration = value.filter { it.isDigit() }.take(4)
+                            },
+                            label = { Text("Duración estimada") },
+                            placeholder = { Text("60") },
+                            suffix = { Text("min") },
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number,
+                                imeAction = ImeAction.Done,
+                            ),
+                            colors = appTextFieldColors(),
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            singleLine = true,
                         )
-                        val selectedDurationLabel = durationOptions.find { it.second == duration }?.first ?: "$duration min"
-
-                        ExposedDropdownMenuBox(
-                            expanded = durationExpanded,
-                            onExpandedChange = { durationExpanded = !durationExpanded }
-                        ) {
-                            OutlinedTextField(
-                                readOnly = true,
-                                value = selectedDurationLabel,
-                                onValueChange = {},
-                                label = { Text("Duración Estimada") },
-                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = durationExpanded) },
-                                colors = appTextFieldColors(),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .menuAnchor(MenuAnchorType.PrimaryNotEditable),
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                            ExposedDropdownMenu(
-                                expanded = durationExpanded,
-                                onDismissRequest = { durationExpanded = false }
-                            ) {
-                                durationOptions.forEach { (label, value) ->
-                                    DropdownMenuItem(
-                                        text = { Text(label) },
-                                        onClick = {
-                                            duration = value
-                                            durationExpanded = false
-                                        }
-                                    )
-                                }
-                            }
-                        }
                     }
 
                     // --- EMPLOYEE SELECTION ---
@@ -696,7 +695,7 @@ fun CitaFormDialog(
                                 onClick = {
                                     if (searchClientQuery.isNotBlank() && appointmentDateInput.isNotBlank() && selectedServices.isNotEmpty()) {
                                         val finalServiceStr = selectedServices.joinToString(", ") { it.nombre }
-                                        val durInt = duration.toIntOrNull() ?: 60
+                                        val durInt = duration.toIntOrNull()?.takeIf { it > 0 } ?: 60
                                         onSave(selectedClient, searchClientQuery, selectedClient?.celular ?: inlineCellular, finalServiceStr, selectedEmployee, appointmentDateInput, finalFormattedTime, durInt)
 
                                         // Clear fields after saving to avoid confusion

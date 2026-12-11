@@ -61,6 +61,7 @@ fun ServiciosTabContent(viewModel: SaaSViewModel) {
 
     var name by remember { mutableStateOf("") }
     var price by remember { mutableStateOf("") }
+    var duracionMin by remember { mutableStateOf("") }
     var desc by remember { mutableStateOf("") }
     var isExtra by remember { mutableStateOf(false) }
 
@@ -78,6 +79,7 @@ fun ServiciosTabContent(viewModel: SaaSViewModel) {
             onAction = {
                 name = ""
                 price = ""
+                duracionMin = ""
                 desc = ""
                 isExtra = false
                 editTarget = null
@@ -130,6 +132,7 @@ fun ServiciosTabContent(viewModel: SaaSViewModel) {
                             editTarget = serv
                             name = serv.nombre
                             price = serv.precio.toString()
+                            duracionMin = serv.duracionMin.takeIf { it > 0 }?.toString().orEmpty()
                             desc = serv.descripcion
                             isExtra = serv.esExtra
                             showAddDialog = true
@@ -179,12 +182,32 @@ fun ServiciosTabContent(viewModel: SaaSViewModel) {
                     OutlinedTextField(
                         value = price,
                         onValueChange = { price = it },
-                        label = { Text("Precio/Costo ($)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+                        label = { Text("Precio ($)") },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Decimal,
+                            imeAction = ImeAction.Next,
+                        ),
                         colors = appTextFieldColors(),
                         shape = RoundedCornerShape(AppTheme.dimens.fieldRadius),
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    OutlinedTextField(
+                        value = duracionMin,
+                        onValueChange = { value ->
+                            duracionMin = value.filter { it.isDigit() }.take(4)
+                        },
+                        label = { Text("Duración (min)") },
+                        placeholder = { Text("Ej: 60") },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Next,
+                        ),
+                        colors = appTextFieldColors(),
+                        shape = RoundedCornerShape(AppTheme.dimens.fieldRadius),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
                     )
 
                     OutlinedTextField(
@@ -233,11 +256,20 @@ fun ServiciosTabContent(viewModel: SaaSViewModel) {
                         Button(
                             onClick = {
                                 val pVal = price.toDoubleOrNull() ?: 0.0
+                                val durVal = (duracionMin.toIntOrNull() ?: 0).coerceIn(0, 1440)
                                 if (name.isNotBlank()) {
                                     if (editTarget != null) {
-                                        viewModel.updateServicio(editTarget!!.copy(nombre = name, precio = pVal, descripcion = desc, esExtra = isExtra))
+                                        viewModel.updateServicio(
+                                            editTarget!!.copy(
+                                                nombre = name,
+                                                precio = pVal,
+                                                descripcion = desc,
+                                                esExtra = isExtra,
+                                                duracionMin = durVal,
+                                            ),
+                                        )
                                     } else {
-                                        viewModel.saveServicio(name, pVal, desc, isExtra)
+                                        viewModel.saveServicio(name, pVal, desc, isExtra, durVal)
                                     }
                                     showAddDialog = false
                                 }

@@ -6,6 +6,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <application
         android:name="com.lunaru.controlfinanciero.ControlFinancieroApp"
@@ -42,6 +43,21 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/citas_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name="com.lunaru.controlfinanciero.notification.AppointmentReminderReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name="com.lunaru.controlfinanciero.notification.NotificationRescheduleReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
         </receiver>
 
         <receiver

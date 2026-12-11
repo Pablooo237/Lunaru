@@ -3,6 +3,7 @@ package com.lunaru.controlfinanciero
 import android.app.Application
 import android.util.Log
 import com.google.firebase.appcheck.FirebaseAppCheck
+import com.lunaru.controlfinanciero.notification.NotificationScheduler
 
 class ControlFinancieroApp : Application() {
     lateinit var container: AppContainer
@@ -14,6 +15,9 @@ class ControlFinancieroApp : Application() {
         installAppCheck()
         prewarmAppCheck()
         container = AppContainer(this)
+        // Migración: los recordatorios viejos de WorkManager se reemplazan por
+        // alarmas exactas; se cancelan para evitar avisos duplicados.
+        NotificationScheduler.cancelLegacyWork(this)
     }
 
     /**

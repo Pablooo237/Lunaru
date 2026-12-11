@@ -7,7 +7,7 @@ App Android de gestión financiera y de citas para negocios (salones/estética).
 ## Funcionalidades
 
 - **Dashboard**: balance mensual, ingresos/egresos, desglose por método de pago, comisiones de personal.
-- **Citas**: calendario mensual, línea de tiempo por día, recordatorios por WhatsApp + notificación local (WorkManager).
+- **Citas**: calendario mensual, línea de tiempo por día, duración automática según los servicios y recordatorios locales con alarmas exactas + WhatsApp.
 - **Widget de agenda**: calendario del mes en la pantalla de inicio, con un punto solo en los días que tienen citas y el detalle del día (hora, clienta, servicio y colaboradora).
 - **Temas**: 7 acentos visuales (Esmeralda, Rosa, Lavanda, Coral, Aqua, Dorado y Vino) sincronizados por negocio.
 - **Historial**: transacciones con filtros por tipo/empleado/método de pago/fecha y búsqueda.
@@ -24,7 +24,7 @@ App Android de gestión financiera y de citas para negocios (salones/estética).
 
 - Kotlin 2.1, Jetpack Compose (Material 3), Navigation Compose
 - Firebase Auth (email/password) + Cloud Firestore
-- WorkManager para recordatorios diferidos
+- AlarmManager para recordatorios exactos (WorkManager solo para compatibilidad con recordatorios viejos)
 - Hilt-free DI ligera vía `AppContainer` en la `Application`
 
 ## Requisitos

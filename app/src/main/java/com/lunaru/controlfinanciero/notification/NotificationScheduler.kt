@@ -1,76 +1,173 @@
 package com.lunaru.controlfinanciero.notification
 
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.os.Build
 import android.util.Log
-import androidx.work.Data
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import com.lunaru.controlfinanciero.data.Cita
 import com.lunaru.controlfinanciero.data.SaaSConfig
 import java.util.Calendar
-import java.util.concurrent.TimeUnit
 
 object NotificationScheduler {
     private const val TAG = "NotificationScheduler"
 
+    internal const val ACTION_APPOINTMENT_REMINDER =
+        "com.lunaru.controlfinanciero.APPOINTMENT_REMINDER"
+    internal const val EXTRA_ID = "appointment_id"
+    internal const val EXTRA_TITLE = "title"
+    internal const val EXTRA_MESSAGE = "message"
+
     /**
-     * Schedules a local push notification for an appointment using WorkManager.
+     * Programa una alarma exacta para la cita. A diferencia de WorkManager, una
+     * alarma exacta no queda esperando a que la app se abra.
      */
     fun scheduleNotification(context: Context, cita: Cita, config: SaaSConfig) {
-        val workManager = WorkManager.getInstance(context)
-
-        // Cancel any existing work for this appointment
-        cancelNotification(context, cita.id)
-
-        val appointmentMs = parseCitaDateTime(cita.fecha, cita.hora)
-        if (appointmentMs == null) {
-            Log.e(TAG, "Cannot schedule notification: unparseable date/time for ${cita.id}")
+        val now = System.currentTimeMillis()
+        val targetTimeMs = resolveTargetTime(cita.fecha, cita.hora, config, now)
+        if (targetTimeMs == null) {
+            Log.d(TAG, "Notification window already passed for appointment ${cita.id}. Skipping.")
+            cancelNotification(context, cita.id)
             return
         }
 
-        val currentTimeMs = System.currentTimeMillis()
-        var targetTimeMs = calculateNotificationTime(cita.fecha, cita.hora, config)
+        val entry = NotificationEntry(
+            id = cita.id,
+            fecha = cita.fecha,
+            hora = cita.hora,
+            title = "Cita Programada",
+            message = "Tienes una cita de ${cita.servicio} con ${cita.clienteNombre} a las ${cita.hora}",
+            corteHour = config.corteHour,
+            nightNotifyHour = config.nightNotifyHour,
+            hoursAhead = config.hoursAhead,
+        )
+        NotificationStore(context).save(entry)
+        scheduleAlarm(context, entry, targetTimeMs)
 
-        // If the rule-based time already passed (e.g. appointment created the same day
-        // after the night-before window), fall back to hoursAhead before the appointment.
-        if (targetTimeMs <= currentTimeMs) {
-            val fallback = appointmentMs - (config.hoursAhead * 60L * 60L * 1000L)
-            if (fallback > currentTimeMs) {
-                Log.d(TAG, "Rule-based time passed for ${cita.id}; using hoursAhead fallback.")
-                targetTimeMs = fallback
-            } else {
-                Log.d(TAG, "Notification window already passed for appointment ${cita.id}. Skipping.")
-                return
-            }
-        }
+        // Los trabajos viejos de WorkManager se cancelan para no duplicar avisos.
+        runCatching { WorkManager.getInstance(context).cancelUniqueWork(cita.id) }
 
-        val delayMs = targetTimeMs - currentTimeMs
-
-        Log.d(TAG, "Scheduling appointment ${cita.id} to trigger in ${delayMs / 1000}s (${delayMs / 60000} minutes)")
-
-        val inputData = Data.Builder()
-            .putString("title", "Cita Programada")
-            .putString("message", "Tienes una cita de ${cita.servicio} con ${cita.clienteNombre} a las ${cita.hora}")
-            .putString("appointment_id", cita.id)
-            .build()
-
-        val notificationWork = OneTimeWorkRequestBuilder<AppointmentNotificationWorker>()
-            .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
-            .setInputData(inputData)
-            .build()
-
-        // Unique work per appointment: avoids ID collisions and duplicated reminders.
-        workManager.enqueueUniqueWork(cita.id, ExistingWorkPolicy.REPLACE, notificationWork)
+        val delayMs = targetTimeMs - now
+        Log.d(TAG, "Scheduling appointment ${cita.id} in ${delayMs / 60000} minutes")
     }
 
     /**
-     * Cancels a scheduled notification for a specific appointment ID.
+     * Cancela el recordatorio de una cita (alarma, store y trabajo viejo).
      */
     fun cancelNotification(context: Context, appointmentId: String) {
-        val workManager = WorkManager.getInstance(context)
-        workManager.cancelUniqueWork(appointmentId)
+        cancelAlarm(context, appointmentId)
+        NotificationStore(context).remove(appointmentId)
+        runCatching { WorkManager.getInstance(context).cancelUniqueWork(appointmentId) }
         Log.d(TAG, "Cancelled notifications for appointment: $appointmentId")
+    }
+
+    /**
+     * Vuelve a programar todos los recordatorios guardados. Se usa al reiniciar
+     * el teléfono, cambiar la hora/zona horaria o actualizar la app.
+     */
+    fun rescheduleAll(context: Context) {
+        val store = NotificationStore(context)
+        val now = System.currentTimeMillis()
+        store.all().forEach { entry ->
+            val config = SaaSConfig(
+                corteHour = entry.corteHour,
+                nightNotifyHour = entry.nightNotifyHour,
+                hoursAhead = entry.hoursAhead,
+            )
+            val targetTimeMs = resolveTargetTime(entry.fecha, entry.hora, config, now)
+            if (targetTimeMs == null) {
+                cancelAlarm(context, entry.id)
+                store.remove(entry.id)
+            } else {
+                scheduleAlarm(context, entry, targetTimeMs)
+            }
+        }
+    }
+
+    /** Cancela todos los recordatorios; se usa al cerrar sesión o cambiar de negocio. */
+    fun cancelAll(context: Context) {
+        val store = NotificationStore(context)
+        store.all().forEach { entry -> cancelAlarm(context, entry.id) }
+        store.clear()
+        runCatching { WorkManager.getInstance(context).cancelAllWork() }
+    }
+
+    /** Borra recordatorios de citas que ya no existen o quedaron en el pasado. */
+    fun retainOnly(context: Context, validIds: Set<String>) {
+        val store = NotificationStore(context)
+        store.all().filter { it.id !in validIds }.forEach { entry ->
+            cancelAlarm(context, entry.id)
+            store.remove(entry.id)
+        }
+    }
+
+    /** Cancela trabajos viejos de WorkManager de versiones anteriores. */
+    fun cancelLegacyWork(context: Context) {
+        runCatching { WorkManager.getInstance(context).cancelAllWork() }
+    }
+
+    private fun resolveTargetTime(
+        fecha: String,
+        hora: String,
+        config: SaaSConfig,
+        now: Long,
+    ): Long? {
+        val appointmentMs = parseCitaDateTime(fecha, hora) ?: return null
+        var targetTimeMs = calculateNotificationTime(fecha, hora, config)
+
+        // Si la regla ya pasó (por ejemplo, cita cargada el mismo día después de
+        // la ventana nocturna), usar hoursAhead antes de la cita como respaldo.
+        if (targetTimeMs <= now) {
+            val fallback = appointmentMs - (config.hoursAhead * 60L * 60L * 1000L)
+            targetTimeMs = if (fallback > now) fallback else return null
+        }
+        return targetTimeMs
+    }
+
+    private fun scheduleAlarm(context: Context, entry: NotificationEntry, triggerAt: Long) {
+        val manager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val pendingIntent = reminderPendingIntent(context, entry.id, entry.title, entry.message)
+        manager.cancel(pendingIntent)
+
+        val canScheduleExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            manager.canScheduleExactAlarms()
+        try {
+            if (canScheduleExact) {
+                manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+            } else {
+                manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+            }
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Exact alarm not allowed; using inexact fallback", e)
+            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+        }
+    }
+
+    private fun cancelAlarm(context: Context, appointmentId: String) {
+        val manager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        manager.cancel(reminderPendingIntent(context, appointmentId, null, null))
+    }
+
+    private fun reminderPendingIntent(
+        context: Context,
+        appointmentId: String,
+        title: String?,
+        message: String?,
+    ): PendingIntent {
+        val intent = Intent(context, AppointmentReminderReceiver::class.java).apply {
+            action = ACTION_APPOINTMENT_REMINDER
+            putExtra(EXTRA_ID, appointmentId)
+            if (title != null) putExtra(EXTRA_TITLE, title)
+            if (message != null) putExtra(EXTRA_MESSAGE, message)
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            appointmentId.hashCode(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 
     /**

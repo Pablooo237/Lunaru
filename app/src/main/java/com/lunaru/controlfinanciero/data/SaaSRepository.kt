@@ -4,6 +4,7 @@ import android.util.Log
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
+import com.lunaru.controlfinanciero.util.Alphabetical
 import java.util.Date
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
@@ -93,6 +94,11 @@ class SaaSRepository(private val startupCache: StartupCache) {
     // no distingue entre el valor por defecto y la configuración real del negocio.
     private val _configLoaded = MutableStateFlow(false)
     val configLoaded: StateFlow<Boolean> = _configLoaded.asStateFlow()
+
+    // True once the first citas snapshot arrived. Sirve para no borrar
+    // recordatorios antes de saber si realmente no hay citas.
+    private val _citasLoaded = MutableStateFlow(false)
+    val citasLoaded: StateFlow<Boolean> = _citasLoaded.asStateFlow()
 
     // Fatal initialization error (Firebase unavailable). Never falls back to open auth.
     private val _initError = MutableStateFlow<String?>(null)
@@ -375,6 +381,7 @@ class SaaSRepository(private val startupCache: StartupCache) {
         _servicios.value = emptyList()
         _config.value = SaaSConfig()
         _configLoaded.value = false
+        _citasLoaded.value = false
         _isLoadingData.value = true
         _syncError.value = null
     }
@@ -453,7 +460,7 @@ class SaaSRepository(private val startupCache: StartupCache) {
                 }
                 val list = snapshot?.documents
                     ?.mapNotNull { it.toObject(Cliente::class.java)?.apply { id = it.id } }
-                    ?.sortedBy { it.fullName().lowercase() }
+                    ?.sortedWith(Alphabetical.comparator { it.fullName() })
                     ?: emptyList()
                 _syncError.value = null
                 _isLoadingData.value = false
@@ -466,12 +473,14 @@ class SaaSRepository(private val startupCache: StartupCache) {
                 if (error != null) {
                     Log.e(tag, "Error listening citas", error)
                     _syncError.value = "No se pudieron sincronizar las citas."
+                    _citasLoaded.value = false
                     return@addSnapshotListener
                 }
                 val list = snapshot?.documents?.mapNotNull { it.toObject(Cita::class.java)?.apply { id = it.id } } ?: emptyList()
                 _syncError.value = null
                 _isLoadingData.value = false
                 _citas.value = list
+                _citasLoaded.value = true
             }
 
         // 4. Historial Financiero
@@ -516,7 +525,7 @@ class SaaSRepository(private val startupCache: StartupCache) {
                 val list = snapshot?.documents?.mapNotNull { it.toObject(Empleado::class.java)?.apply { id = it.id } } ?: emptyList()
                 _syncError.value = null
                 _isLoadingData.value = false
-                _empleados.value = list
+                _empleados.value = list.sortedWith(Alphabetical.comparator { it.fullName() })
             }
 
         // 5b. Servicios
@@ -530,7 +539,7 @@ class SaaSRepository(private val startupCache: StartupCache) {
                 val list = snapshot?.documents?.mapNotNull { it.toObject(Servicio::class.java)?.apply { id = it.id } } ?: emptyList()
                 _syncError.value = null
                 _isLoadingData.value = false
-                _servicios.value = list
+                _servicios.value = list.sortedWith(Alphabetical.comparator { it.nombre })
             }
 
         // 6. Configurations
@@ -619,7 +628,8 @@ class SaaSRepository(private val startupCache: StartupCache) {
     // Idempotent: ignores the client if the listener already delivered it.
     private fun upsertClienteLocal(cliente: Cliente) {
         if (_clientes.value.none { it.id == cliente.id }) {
-            _clientes.value = (_clientes.value + cliente).sortedBy { it.fullName().lowercase() }
+            _clientes.value = (_clientes.value + cliente)
+                .sortedWith(Alphabetical.comparator { it.fullName() })
         }
     }
 

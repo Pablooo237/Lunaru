@@ -14,3 +14,7 @@
 # Firestore deserializes app models via reflection: keep all data classes.
 -keep class com.lunaru.controlfinanciero.data.** { *; }
 -keepclassmembers class com.lunaru.controlfinanciero.data.** { *; }
+
+# WorkManager puede tener trabajos pendientes de versiones anteriores y los
+# instancia por nombre de clase al ejecutarlos.
+-keep class com.lunaru.controlfinanciero.notification.AppointmentNotificationWorker { *; }

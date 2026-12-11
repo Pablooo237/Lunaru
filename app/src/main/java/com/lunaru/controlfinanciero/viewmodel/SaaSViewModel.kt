@@ -230,6 +230,31 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
+        // Programa recordatorios locales para todas las citas futuras, incluso
+        // las creadas desde otro dispositivo. AlarmManager reemplaza al
+        // WorkManager diferido para que no dependa de abrir la app.
+        viewModelScope.launch {
+            combine(
+                citas,
+                config,
+                repository.configLoaded,
+                repository.citasLoaded,
+            ) { list, cfg, configLoaded, citasLoaded ->
+                Triple(list, cfg, configLoaded && citasLoaded)
+            }.collect { (list, cfg, ready) ->
+                if (!ready || isAdmin.value) return@collect
+                val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+                val futureCitas = list.filter { it.fecha >= today }
+                futureCitas.forEach { cita ->
+                    NotificationScheduler.scheduleNotification(getApplication(), cita, cfg)
+                }
+                NotificationScheduler.retainOnly(
+                    getApplication(),
+                    futureCitas.map { it.id }.toSet(),
+                )
+            }
+        }
+
         // Keep the accent in sync with the business config. While the config is
         // still loading we use the local cache so the first frame already has
         // the right color instead of flashing the emerald default.
@@ -323,6 +348,7 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun logout() {
+        NotificationScheduler.cancelAll(getApplication())
         repository.logout()
         // Reset view filters so the next session doesn't inherit the previous one
         resetSessionFilters()
@@ -331,6 +357,7 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- ADMIN BUSINESS SELECTION ---
     fun selectNegocio(negocioId: String) {
+        NotificationScheduler.cancelAll(getApplication())
         repository.selectNegocio(negocioId)
         resetSessionFilters()
         viewModelScope.launch { updateCitasWidget(getApplication()) }
@@ -338,6 +365,7 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
 
     // Returns to the selector without signing out.
     fun backToSelector() {
+        NotificationScheduler.cancelAll(getApplication())
         repository.backToNegocioSelector()
         resetSessionFilters()
         viewModelScope.launch { updateCitasWidget(getApplication()) }
@@ -640,8 +668,20 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // --- SERVICIO ACTIONS ---
-    fun saveServicio(nombre: String, precio: Double, descripcion: String, esExtra: Boolean = false) {
-        val serv = Servicio(nombre = nombre, precio = precio, descripcion = descripcion, esExtra = esExtra)
+    fun saveServicio(
+        nombre: String,
+        precio: Double,
+        descripcion: String,
+        esExtra: Boolean = false,
+        duracionMin: Int = 0,
+    ) {
+        val serv = Servicio(
+            nombre = nombre,
+            precio = precio,
+            descripcion = descripcion,
+            esExtra = esExtra,
+            duracionMin = duracionMin,
+        )
         launchOp("Servicio guardado") {
             repository.addServicio(serv)
         }

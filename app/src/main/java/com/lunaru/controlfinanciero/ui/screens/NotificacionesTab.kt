@@ -1,5 +1,9 @@
 package com.lunaru.controlfinanciero.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.compose.animation.*
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -35,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.lunaru.controlfinanciero.data.*
 import com.lunaru.controlfinanciero.ui.components.appTextFieldColors
+import com.lunaru.controlfinanciero.ui.components.rememberCanScheduleExactAlarms
 import com.lunaru.controlfinanciero.viewmodel.SaaSViewModel
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
@@ -69,6 +74,7 @@ fun NotificacionesTabContent(viewModel: SaaSViewModel) {
     val context = androidx.compose.ui.platform.LocalContext.current
     // Lifecycle-aware: re-checks when the app resumes (e.g. after granting in settings).
     val hasNotificationPermission = com.lunaru.controlfinanciero.ui.components.rememberHasNotificationPermission()
+    val canScheduleExactAlarms = rememberCanScheduleExactAlarms()
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedTextColor = mainTextColor,
@@ -107,6 +113,62 @@ fun NotificacionesTabContent(viewModel: SaaSViewModel) {
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium
                         )
+                    }
+                }
+            }
+        }
+
+        item {
+            AnimatedVisibility(
+                visible = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !canScheduleExactAlarms,
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.NotificationsActive,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                text = "Para que los recordatorios lleguen a tiempo, permití “Alarmas y recordatorios”.",
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                        Text(
+                            text = "En Xiaomi/Redmi activá también Autostart y quitá la restricción de batería.",
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            fontSize = 11.sp,
+                        )
+                        TextButton(
+                            onClick = {
+                                val packageUri = Uri.parse("package:${context.packageName}")
+                                val requestIntent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, packageUri)
+                                runCatching { context.startActivity(requestIntent) }
+                                    .onFailure {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri),
+                                            )
+                                        }
+                                    }
+                            },
+                            modifier = Modifier.align(Alignment.End),
+                        ) {
+                            Text("Permitir recordatorios exactos")
+                        }
                     }
                 }
             }

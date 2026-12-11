@@ -224,7 +224,11 @@ service cloud.firestore {
           return data.nombre is string && data.nombre.size() <= 120
             && data.precio is number && data.precio >= 0 && data.precio <= 1000000000
             && data.descripcion is string && data.descripcion.size() <= 500
-            && data.esExtra is bool;
+            && data.esExtra is bool
+            && (!data.keys().hasAny(['duracionMin'])
+              || (data.duracionMin is int
+                && data.duracionMin >= 0
+                && data.duracionMin <= 1440));
         }
         allow read: if isOwnerOrAdmin(negocioId);
         allow create, update: if isOwner(negocioId)

@@ -14,7 +14,6 @@ import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
-import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
@@ -48,8 +47,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 private const val TAG = "CitasWidget"
-private const val KEY_DATE = "date"
-private const val KEY_DELTA = "delta"
 
 // --- Modelos ligeros del widget ---
 
@@ -82,18 +79,6 @@ private data class WidgetData(
 
 private class WidgetStore(context: Context) {
     private val prefs = context.getSharedPreferences("lunaru_widget_prefs", Context.MODE_PRIVATE)
-
-    var monthOffset: Int
-        get() = prefs.getInt("month_offset", 0)
-        set(value) {
-            prefs.edit { putInt("month_offset", value) }
-        }
-
-    var selectedDate: String
-        get() = prefs.getString("selected_date", "") ?: ""
-        set(value) {
-            prefs.edit { putString("selected_date", value) }
-        }
 
     fun saveCache(negocioId: String, monthKey: String, citas: List<WidgetCita>) {
         val array = JSONArray()
@@ -166,12 +151,6 @@ class CitasWidgetReceiver : GlanceAppWidgetReceiver() {
             Intent.ACTION_BOOT_COMPLETED,
         )
         if (!shouldRefresh) return
-        if (intent.action == Intent.ACTION_DATE_CHANGED) {
-            // Al cambiar el día, el widget vuelve a mostrar "hoy" si estaba en
-            // el mes actual. Si el usuario estaba mirando otro mes, se elige el
-            // primer día de ese mes.
-            WidgetStore(context).selectedDate = ""
-        }
         val pendingResult = goAsync()
         MainScope().launch {
             try {
@@ -189,25 +168,20 @@ class RefreshCitasWidgetCallback : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         // Siempre se intenta leer de Firestore; si falla, loadWidgetData usa la
         // caché del mes que ya estaba guardada.
-        CitasWidget().updateAll(context)
+        updateWidgetFromAction(context, glanceId)
     }
 }
 
-class ChangeMonthCallback : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        val delta = parameters[ActionParameters.Key<Int>(KEY_DELTA)] ?: 1
-        val store = WidgetStore(context)
-        store.monthOffset = store.monthOffset + delta
-        store.selectedDate = ""
-        CitasWidget().updateAll(context)
-    }
-}
-
-class SelectDayCallback : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        val date = parameters[ActionParameters.Key<String>(KEY_DATE)] ?: return
-        WidgetStore(context).selectedDate = date
-        CitasWidget().updateAll(context)
+/**
+ * Actualiza solo la instancia que recibió el toque. `updateAll` puede dejar las
+ * acciones viejas en el launcher; actualizar por glanceId las renueva.
+ */
+private suspend fun updateWidgetFromAction(context: Context, glanceId: GlanceId) {
+    try {
+        CitasWidget().update(context, glanceId)
+    } catch (e: Exception) {
+        Log.w(TAG, "No se pudo actualizar el widget por id; usando updateAll", e)
+        runCatching { CitasWidget().updateAll(context) }
     }
 }
 
@@ -242,27 +216,19 @@ private suspend fun loadWidgetData(context: Context): WidgetData {
     val sdfMonthKey = SimpleDateFormat("yyyy-MM", Locale.US)
     val sdfDate = SimpleDateFormat("yyyy-MM-dd", Locale.US)
     val sdfMonthLabel = SimpleDateFormat("MMMM yyyy", Locale("es", "ES"))
-    val sdfDayLabel = SimpleDateFormat("EEE d MMM", Locale("es", "ES"))
     val sdfLongDate = SimpleDateFormat("d 'de' MMMM", Locale("es", "ES"))
     val todayCal = Calendar.getInstance()
-    val shownCal = (todayCal.clone() as Calendar).apply { add(Calendar.MONTH, store.monthOffset) }
-    val monthKey = sdfMonthKey.format(shownCal.time)
+    val monthKey = sdfMonthKey.format(todayCal.time)
+    val shownCal = (todayCal.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, 1) }
     val monthLabel = sdfMonthLabel.format(shownCal.time).replaceFirstChar { it.uppercase() }
     val todayStr = sdfDate.format(todayCal.time)
-    val firstDayOffset = (shownCal.clone() as Calendar).apply {
-        set(Calendar.DAY_OF_MONTH, 1)
-    }.get(Calendar.DAY_OF_WEEK) - 1
+    val firstDayOffset = shownCal.get(Calendar.DAY_OF_WEEK) - 1
     val daysInMonth = shownCal.getActualMaximum(Calendar.DAY_OF_MONTH)
-    val currentMonthKey = sdfMonthKey.format(todayCal.time)
 
-    var selectedDate = store.selectedDate
-    if (selectedDate.isBlank() || !selectedDate.startsWith(monthKey)) {
-        selectedDate = if (monthKey == currentMonthKey) todayStr else "$monthKey-01"
-        store.selectedDate = selectedDate
-    }
-    val selectedCal = runCatching { sdfDate.parse(selectedDate) }.getOrNull() ?: Date()
-    val selectedLabel = if (selectedDate == todayStr) "HOY" else sdfDayLabel.format(selectedCal).uppercase()
-    val selectedDateFormatted = sdfLongDate.format(selectedCal).replaceFirstChar { it.uppercase() }
+    // El widget queda fijo en el día actual.
+    val selectedDate = todayStr
+    val selectedLabel = "HOY"
+    val selectedDateFormatted = sdfLongDate.format(todayCal.time).replaceFirstChar { it.uppercase() }
 
     val baseData = WidgetData(
         monthKey = monthKey,
@@ -378,57 +344,38 @@ private fun WidgetContent(data: WidgetData) {
             .fillMaxSize()
             .background(ColorProvider(background))
             .cornerRadius(24.dp)
-            .padding(8.dp),
+            .padding(6.dp),
     ) {
         Row(
             modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
+            Text(
+                text = data.monthLabel,
                 modifier = GlanceModifier.defaultWeight(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "‹",
-                    modifier = GlanceModifier
-                        .clickable(
-                            actionRunCallback<ChangeMonthCallback>(
-                                actionParametersOf(ActionParameters.Key<Int>(KEY_DELTA) to -1),
-                            ),
-                        )
-                        .padding(horizontal = 4.dp),
-                    style = TextStyle(color = ColorProvider(secondaryText), fontSize = 16.sp, fontWeight = FontWeight.Bold),
-                )
-                Text(
-                    text = data.monthLabel,
-                    modifier = GlanceModifier
-                        .clickable(actionStartActivity<MainActivity>())
-                        .padding(horizontal = 2.dp),
-                    style = TextStyle(color = ColorProvider(primaryText), fontSize = 13.sp, fontWeight = FontWeight.Bold),
-                    maxLines = 1,
-                )
-                Text(
-                    text = "›",
-                    modifier = GlanceModifier
-                        .clickable(
-                            actionRunCallback<ChangeMonthCallback>(
-                                actionParametersOf(ActionParameters.Key<Int>(KEY_DELTA) to 1),
-                            ),
-                        )
-                        .padding(horizontal = 4.dp),
-                    style = TextStyle(color = ColorProvider(secondaryText), fontSize = 16.sp, fontWeight = FontWeight.Bold),
-                )
-            }
+                style = TextStyle(
+                    color = ColorProvider(primaryText),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                maxLines = 1,
+            )
             Text(
                 text = "↻",
                 modifier = GlanceModifier
+                    .size(28.dp)
                     .clickable(actionRunCallback<RefreshCitasWidgetCallback>())
-                    .padding(3.dp),
-                style = TextStyle(color = ColorProvider(accentColor), fontSize = 16.sp, fontWeight = FontWeight.Bold),
+                    .padding(2.dp),
+                style = TextStyle(
+                    color = ColorProvider(accentColor),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                ),
             )
         }
 
-        Spacer(modifier = GlanceModifier.height(4.dp))
+        Spacer(modifier = GlanceModifier.height(3.dp))
 
         Row(modifier = GlanceModifier.fillMaxWidth()) {
             Column(modifier = GlanceModifier.defaultWeight()) {
@@ -464,12 +411,10 @@ private fun WidgetContent(data: WidgetData) {
                                 Spacer(modifier = GlanceModifier.defaultWeight())
                             } else {
                                 val dateKey = String.format(Locale.US, "%s-%02d", data.monthKey, day)
-                                val isSelected = dateKey == data.selectedDate
                                 val isToday = dateKey == data.todayStr
                                 val hasCita = dateKey in data.occupiedDates
                                 val textColor = when {
-                                    isSelected -> accentTextColor
-                                    isToday -> accentColor
+                                    isToday -> accentTextColor
                                     hasCita -> primaryText
                                     else -> secondaryText
                                 }
@@ -477,12 +422,7 @@ private fun WidgetContent(data: WidgetData) {
                                 var cellModifier = GlanceModifier
                                     .defaultWeight()
                                     .padding(horizontal = 1.dp)
-                                    .clickable(
-                                        actionRunCallback<SelectDayCallback>(
-                                            actionParametersOf(ActionParameters.Key<String>(KEY_DATE) to dateKey),
-                                        ),
-                                    )
-                                if (isSelected) {
+                                if (isToday) {
                                     cellModifier = cellModifier.background(ColorProvider(accentColor)).cornerRadius(5.dp)
                                 }
 
@@ -495,7 +435,7 @@ private fun WidgetContent(data: WidgetData) {
                                         style = TextStyle(
                                             color = ColorProvider(textColor),
                                             fontSize = 10.sp,
-                                            fontWeight = if (isSelected || isToday || hasCita) FontWeight.Bold else FontWeight.Normal,
+                                            fontWeight = if (isToday || hasCita) FontWeight.Bold else FontWeight.Normal,
                                             textAlign = TextAlign.Center,
                                         ),
                                         maxLines = 1,
@@ -506,7 +446,7 @@ private fun WidgetContent(data: WidgetData) {
                                                 .size(2.dp)
                                                 .background(
                                                     ColorProvider(
-                                                        if (isSelected) accentTextColor else accentColor,
+                                                        if (isToday) accentTextColor else accentColor,
                                                     ),
                                                 )
                                                 .cornerRadius(1.dp),

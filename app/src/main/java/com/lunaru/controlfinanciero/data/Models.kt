@@ -134,5 +134,7 @@ data class Servicio(
     var nombre: String = "",
     var precio: Double = 0.0,
     var descripcion: String = "",
-    var esExtra: Boolean = false
+    var esExtra: Boolean = false,
+    // Duración estimada en minutos. 0 = sin duración configurada.
+    var duracionMin: Int = 0,
 )
