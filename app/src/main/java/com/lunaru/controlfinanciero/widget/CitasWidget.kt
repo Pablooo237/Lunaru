@@ -14,6 +14,7 @@ import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
+import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
@@ -222,7 +223,8 @@ private suspend fun loadWidgetData(context: Context): WidgetData {
     val shownCal = (todayCal.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, 1) }
     val monthLabel = sdfMonthLabel.format(shownCal.time).replaceFirstChar { it.uppercase() }
     val todayStr = sdfDate.format(todayCal.time)
-    val firstDayOffset = shownCal.get(Calendar.DAY_OF_WEEK) - 1
+    // 0 = lunes ... 6 = domingo, igual que el calendario de la app.
+    val firstDayOffset = (shownCal.get(Calendar.DAY_OF_WEEK) - Calendar.MONDAY + 7) % 7
     val daysInMonth = shownCal.getActualMaximum(Calendar.DAY_OF_MONTH)
 
     // El widget queda fijo en el día actual.
@@ -352,7 +354,17 @@ private fun WidgetContent(data: WidgetData) {
         ) {
             Text(
                 text = data.monthLabel,
-                modifier = GlanceModifier.defaultWeight(),
+                // Tocar el encabezado abre la app directamente en Agenda.
+                modifier = GlanceModifier
+                    .defaultWeight()
+                    .clickable(
+                        actionStartActivity<MainActivity>(
+                            actionParametersOf(
+                                ActionParameters.Key<String>("navigate_to") to "citas",
+                            ),
+                        ),
+                    )
+                    .padding(vertical = 6.dp),
                 style = TextStyle(
                     color = ColorProvider(primaryText),
                     fontSize = 13.sp,
@@ -380,7 +392,7 @@ private fun WidgetContent(data: WidgetData) {
         Row(modifier = GlanceModifier.fillMaxWidth()) {
             Column(modifier = GlanceModifier.defaultWeight()) {
                 Row(modifier = GlanceModifier.fillMaxWidth()) {
-                    listOf("Do", "Lu", "Ma", "Mi", "Ju", "Vi", "Sá").forEach { day ->
+                    listOf("Lu", "Ma", "Mi", "Ju", "Vi", "Sá", "Do").forEach { day ->
                         Text(
                             text = day,
                             modifier = GlanceModifier.defaultWeight(),

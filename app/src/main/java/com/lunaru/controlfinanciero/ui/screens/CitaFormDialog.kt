@@ -46,6 +46,7 @@ import com.lunaru.controlfinanciero.ui.components.DatePickerDialogCustom
 import com.lunaru.controlfinanciero.ui.components.MonthCalendarGrid
 import com.lunaru.controlfinanciero.ui.components.appTextFieldColors
 import com.lunaru.controlfinanciero.util.Alphabetical
+import com.lunaru.controlfinanciero.util.DurationFormat
 import com.lunaru.controlfinanciero.viewmodel.SaaSViewModel
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
@@ -91,16 +92,24 @@ fun CitaFormDialog(
     }
     var serviceExpanded by remember { mutableStateOf(false) }
 
-    var duration by remember {
-        mutableStateOf(initialCita?.duracion?.takeIf { it > 0 }?.toString() ?: "60")
-    }
+    val (initialDurationHours, initialDurationMinutes) =
+        DurationFormat.split(initialCita?.duracion?.takeIf { it > 0 } ?: 60)
+    var durationHours by remember { mutableStateOf(initialDurationHours.toString()) }
+    var durationMinutes by remember { mutableStateOf(initialDurationMinutes.toString()) }
+
+    val durationHoursInt = durationHours.toIntOrNull() ?: 0
+    val durationMinutesInt = durationMinutes.toIntOrNull() ?: 0
+    val durationInvalid = durationMinutesInt > 59 ||
+        durationHoursInt * 60 + durationMinutesInt > 1440
 
     // Al cambiar la selección de servicios, suma las duraciones configuradas.
     // Si ningún servicio tiene duración, conserva el valor manual actual.
     fun recalculateDurationFromServices() {
         val total = selectedServices.sumOf { it.duracionMin.coerceAtLeast(0) }
         if (total > 0) {
-            duration = total.toString()
+            val (hours, minutes) = DurationFormat.split(total)
+            durationHours = hours.toString()
+            durationMinutes = minutes.toString()
         }
     }
 
@@ -509,25 +518,56 @@ fun CitaFormDialog(
                         }
                     }
 
-                    // --- DURATION FIELD (MINUTOS) ---
+                    // --- DURATION FIELD (HORAS Y MINUTOS) ---
                     item {
-                        OutlinedTextField(
-                            value = duration,
-                            onValueChange = { value ->
-                                duration = value.filter { it.isDigit() }.take(4)
-                            },
-                            label = { Text("Duración estimada") },
-                            placeholder = { Text("60") },
-                            suffix = { Text("min") },
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Number,
-                                imeAction = ImeAction.Done,
-                            ),
-                            colors = appTextFieldColors(),
+                        Row(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            singleLine = true,
-                        )
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            OutlinedTextField(
+                                value = durationHours,
+                                onValueChange = { value ->
+                                    durationHours = value.filter { it.isDigit() }.take(2)
+                                },
+                                label = { Text("Horas") },
+                                placeholder = { Text("1") },
+                                suffix = { Text("h") },
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Number,
+                                    imeAction = ImeAction.Next,
+                                ),
+                                colors = appTextFieldColors(),
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp),
+                                singleLine = true,
+                            )
+                            OutlinedTextField(
+                                value = durationMinutes,
+                                onValueChange = { value ->
+                                    durationMinutes = value.filter { it.isDigit() }.take(2)
+                                },
+                                label = { Text("Minutos") },
+                                placeholder = { Text("00") },
+                                suffix = { Text("min") },
+                                isError = durationInvalid,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Number,
+                                    imeAction = ImeAction.Done,
+                                ),
+                                colors = appTextFieldColors(),
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp),
+                                singleLine = true,
+                            )
+                        }
+                        if (durationInvalid) {
+                            Text(
+                                text = "La duración máxima es 24 horas (máximo 59 minutos).",
+                                color = MaterialTheme.colorScheme.error,
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
                     }
 
                     // --- EMPLOYEE SELECTION ---
@@ -615,7 +655,7 @@ fun CitaFormDialog(
                                 .clickable { showDatePickerDialog = true }
                         ) {
                             OutlinedTextField(
-                                value = appointmentDateInput,
+                                value = isoDateToDisplay(appointmentDateInput),
                                 onValueChange = {},
                                 readOnly = true,
                                 label = { Text("Fecha de la Cita") },
@@ -693,9 +733,13 @@ fun CitaFormDialog(
 
                             Button(
                                 onClick = {
-                                    if (searchClientQuery.isNotBlank() && appointmentDateInput.isNotBlank() && selectedServices.isNotEmpty()) {
+                                    val requiredFieldsComplete = searchClientQuery.isNotBlank() &&
+                                        appointmentDateInput.isNotBlank() &&
+                                        selectedServices.isNotEmpty()
+                                    if (requiredFieldsComplete && !durationInvalid) {
                                         val finalServiceStr = selectedServices.joinToString(", ") { it.nombre }
-                                        val durInt = duration.toIntOrNull()?.takeIf { it > 0 } ?: 60
+                                        val durInt = DurationFormat.combine(durationHoursInt, durationMinutesInt)
+                                            .takeIf { it > 0 } ?: 60
                                         onSave(selectedClient, searchClientQuery, selectedClient?.celular ?: inlineCellular, finalServiceStr, selectedEmployee, appointmentDateInput, finalFormattedTime, durInt)
 
                                         // Clear fields after saving to avoid confusion
@@ -705,7 +749,7 @@ fun CitaFormDialog(
                                         searchClientQuery = ""
                                         selectedClient = null
                                         onDismiss()
-                                    } else {
+                                    } else if (!requiredFieldsComplete) {
                                         showError = true
                                     }
                                 },
@@ -725,4 +769,14 @@ fun CitaFormDialog(
             }
         }
     }
+}
+
+/** La fecha se guarda como yyyy-MM-dd y se muestra como dd-MM-yyyy. */
+private fun isoDateToDisplay(iso: String): String {
+    if (iso.isBlank()) return iso
+    return runCatching {
+        val input = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        val output = SimpleDateFormat("dd-MM-yyyy", Locale.getDefault())
+        input.parse(iso)?.let(output::format) ?: iso
+    }.getOrDefault(iso)
 }

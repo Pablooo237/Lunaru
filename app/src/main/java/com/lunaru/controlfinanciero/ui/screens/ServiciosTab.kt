@@ -41,6 +41,7 @@ import com.lunaru.controlfinanciero.ui.components.SectionHeader
 import com.lunaru.controlfinanciero.ui.components.StatusBadge
 import com.lunaru.controlfinanciero.ui.components.appTextFieldColors
 import com.lunaru.controlfinanciero.ui.theme.AppTheme
+import com.lunaru.controlfinanciero.util.DurationFormat
 import com.lunaru.controlfinanciero.viewmodel.SaaSViewModel
 import com.lunaru.controlfinanciero.ui.components.AppDialog
 import com.lunaru.controlfinanciero.ui.components.ShimmerList
@@ -61,9 +62,15 @@ fun ServiciosTabContent(viewModel: SaaSViewModel) {
 
     var name by remember { mutableStateOf("") }
     var price by remember { mutableStateOf("") }
-    var duracionMin by remember { mutableStateOf("") }
+    var duracionHoras by remember { mutableStateOf("") }
+    var duracionMinutos by remember { mutableStateOf("") }
     var desc by remember { mutableStateOf("") }
     var isExtra by remember { mutableStateOf(false) }
+
+    val horasInt = duracionHoras.toIntOrNull() ?: 0
+    val minutosInt = duracionMinutos.toIntOrNull() ?: 0
+    val duracionTotal = horasInt * 60 + minutosInt
+    val duracionInvalida = minutosInt > 59 || duracionTotal > 1440
 
     val cardBgColor = MaterialTheme.colorScheme.surface
     val isDark = cardBgColor.luminance() < 0.5f
@@ -79,7 +86,8 @@ fun ServiciosTabContent(viewModel: SaaSViewModel) {
             onAction = {
                 name = ""
                 price = ""
-                duracionMin = ""
+                duracionHoras = ""
+                duracionMinutos = ""
                 desc = ""
                 isExtra = false
                 editTarget = null
@@ -132,7 +140,9 @@ fun ServiciosTabContent(viewModel: SaaSViewModel) {
                             editTarget = serv
                             name = serv.nombre
                             price = serv.precio.toString()
-                            duracionMin = serv.duracionMin.takeIf { it > 0 }?.toString().orEmpty()
+                            val (horas, minutos) = DurationFormat.split(serv.duracionMin)
+                            duracionHoras = horas.takeIf { it > 0 }?.toString().orEmpty()
+                            duracionMinutos = minutos.takeIf { it > 0 }?.toString().orEmpty()
                             desc = serv.descripcion
                             isExtra = serv.esExtra
                             showAddDialog = true
@@ -193,22 +203,54 @@ fun ServiciosTabContent(viewModel: SaaSViewModel) {
                         modifier = Modifier.fillMaxWidth(),
                     )
 
-                    OutlinedTextField(
-                        value = duracionMin,
-                        onValueChange = { value ->
-                            duracionMin = value.filter { it.isDigit() }.take(4)
-                        },
-                        label = { Text("Duración (min)") },
-                        placeholder = { Text("Ej: 60") },
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Number,
-                            imeAction = ImeAction.Next,
-                        ),
-                        colors = appTextFieldColors(),
-                        shape = RoundedCornerShape(AppTheme.dimens.fieldRadius),
-                        singleLine = true,
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                    )
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = duracionHoras,
+                            onValueChange = { value ->
+                                duracionHoras = value.filter { it.isDigit() }.take(2)
+                            },
+                            label = { Text("Horas") },
+                            placeholder = { Text("0") },
+                            suffix = { Text("h") },
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number,
+                                imeAction = ImeAction.Next,
+                            ),
+                            colors = appTextFieldColors(),
+                            shape = RoundedCornerShape(AppTheme.dimens.fieldRadius),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        OutlinedTextField(
+                            value = duracionMinutos,
+                            onValueChange = { value ->
+                                duracionMinutos = value.filter { it.isDigit() }.take(2)
+                            },
+                            label = { Text("Minutos") },
+                            placeholder = { Text("00") },
+                            suffix = { Text("min") },
+                            isError = duracionInvalida,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number,
+                                imeAction = ImeAction.Done,
+                            ),
+                            colors = appTextFieldColors(),
+                            shape = RoundedCornerShape(AppTheme.dimens.fieldRadius),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (duracionInvalida) {
+                        Text(
+                            text = "La duración máxima es 24 horas (máximo 59 minutos).",
+                            color = MaterialTheme.colorScheme.error,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
 
                     OutlinedTextField(
                         value = desc,
@@ -256,8 +298,8 @@ fun ServiciosTabContent(viewModel: SaaSViewModel) {
                         Button(
                             onClick = {
                                 val pVal = price.toDoubleOrNull() ?: 0.0
-                                val durVal = (duracionMin.toIntOrNull() ?: 0).coerceIn(0, 1440)
-                                if (name.isNotBlank()) {
+                                val durVal = DurationFormat.combine(horasInt, minutosInt)
+                                if (name.isNotBlank() && !duracionInvalida) {
                                     if (editTarget != null) {
                                         viewModel.updateServicio(
                                             editTarget!!.copy(

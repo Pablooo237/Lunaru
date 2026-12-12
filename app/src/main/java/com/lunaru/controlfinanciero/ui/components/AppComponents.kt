@@ -1,6 +1,7 @@
 package com.lunaru.controlfinanciero.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -107,18 +108,20 @@ fun MonthCalendarGrid(
     }
     val sdfMonthName = remember { SimpleDateFormat("MMMM yyyy", Locale("es", "ES")) }
     val sdfDate = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()) }
+    val todayStr = sdfDate.format(Date())
 
-    val daysOfWeek = listOf("Do", "Lu", "Ma", "Mi", "Ju", "Vi", "Sa")
+    val daysOfWeek = listOf("Lu", "Ma", "Mi", "Ju", "Vi", "Sá", "Do")
 
     // Generate days of month
     val daysInMonth = remember(currentCalendar.timeInMillis) {
         val list = mutableListOf<Date?>()
         val tempCal = currentCalendar.clone() as Calendar
         tempCal[Calendar.DAY_OF_MONTH] = 1
-        val firstDayOfWeek = tempCal[Calendar.DAY_OF_WEEK] // 1 = Sunday, 2 = Monday...
+        // 0 = lunes ... 6 = domingo, para que la semana empiece en lunes.
+        val offset = (tempCal.get(Calendar.DAY_OF_WEEK) - Calendar.MONDAY + 7) % 7
 
         // Add empty slots before start of month
-        repeat(firstDayOfWeek - 1) {
+        repeat(offset) {
             list.add(null)
         }
 
@@ -198,6 +201,7 @@ fun MonthCalendarGrid(
                     if (date != null) {
                         val dateStr = sdfDate.format(date)
                         val isSelected = dateStr == selectedDateStr
+                        val isToday = dateStr == todayStr
                         val hasAppointments = hasAppointmentsForDate(dateStr)
 
                         val dayCal = Calendar.getInstance().apply { time = date }
@@ -212,6 +216,17 @@ fun MonthCalendarGrid(
                                 .background(
                                     if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent
                                 )
+                                .then(
+                                    if (isToday && !isSelected) {
+                                        Modifier.border(
+                                            1.5.dp,
+                                            MaterialTheme.colorScheme.primary,
+                                            CircleShape,
+                                        )
+                                    } else {
+                                        Modifier
+                                    }
+                                )
                                 .clickable { onDateSelected(dateStr) },
                             contentAlignment = Alignment.Center
                         ) {
@@ -219,8 +234,12 @@ fun MonthCalendarGrid(
                                 Text(
                                     text = dayNumStr,
                                     fontSize = 13.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else textMain
+                                    fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Normal,
+                                    color = when {
+                                        isSelected -> MaterialTheme.colorScheme.onPrimary
+                                        isToday -> MaterialTheme.colorScheme.primary
+                                        else -> textMain
+                                    }
                                 )
                                 if (hasAppointments) {
                                     Box(

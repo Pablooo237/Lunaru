@@ -22,7 +22,8 @@
         tools:targetApi="33">
         <activity
             android:name="com.lunaru.controlfinanciero.MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

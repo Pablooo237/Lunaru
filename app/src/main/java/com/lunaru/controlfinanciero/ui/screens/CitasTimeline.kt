@@ -43,6 +43,7 @@ import androidx.compose.ui.window.Dialog
 import com.lunaru.controlfinanciero.data.*
 import com.lunaru.controlfinanciero.ui.components.ConfirmDeleteDialog
 import com.lunaru.controlfinanciero.ui.components.DatePickerDialogCustom
+import com.lunaru.controlfinanciero.util.DurationFormat
 import com.lunaru.controlfinanciero.ui.components.MonthCalendarGrid
 import com.lunaru.controlfinanciero.ui.components.appTextFieldColors
 import com.lunaru.controlfinanciero.viewmodel.SaaSViewModel
@@ -98,7 +99,7 @@ fun AppointmentCard(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "${appointment.hora} (${appointment.duracion} min)",
+                                text = "${appointment.hora} (${DurationFormat.format(appointment.duracion)})",
                                 style = AppTheme.typography.amountSmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
