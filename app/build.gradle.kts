@@ -17,9 +17,9 @@ android {
     applicationId = "com.lunaru.controlfinanciero"
     minSdk = 24
     targetSdk = 35
-    // Overridable at build/release time: -PversionCode=11 -PversionName=1.4.2
-    versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 11
-    versionName = (project.findProperty("versionName") as String?) ?: "1.4.2"
+    // Overridable at build/release time: -PversionCode=12 -PversionName=1.5.0
+    versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 12
+    versionName = (project.findProperty("versionName") as String?) ?: "1.5.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -132,7 +132,6 @@ dependencies {
   implementation(libs.androidx.navigation.compose)
   implementation(libs.androidx.work.runtime)
   implementation(libs.androidx.fragment.ktx)
-  implementation(libs.androidx.glance.appwidget)
   implementation(libs.firebase.appcheck)
   // Play Integrity only on release; debug builds use the debug provider.
   releaseImplementation(libs.firebase.appcheck.playintegrity)
