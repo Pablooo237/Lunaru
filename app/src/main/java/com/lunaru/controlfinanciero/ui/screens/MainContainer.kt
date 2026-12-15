@@ -1,8 +1,6 @@
 package com.lunaru.controlfinanciero.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.expandVertically
@@ -38,6 +36,7 @@ import com.lunaru.controlfinanciero.ui.components.LiquidBottomNav
 import com.lunaru.controlfinanciero.ui.components.LiquidNavItem
 import com.lunaru.controlfinanciero.ui.components.MasMenuSheet
 import com.lunaru.controlfinanciero.ui.theme.AppTheme
+import com.lunaru.controlfinanciero.ui.theme.Motion
 import com.lunaru.controlfinanciero.viewmodel.LicenseState
 import com.lunaru.controlfinanciero.viewmodel.SaaSViewModel
 
@@ -253,8 +252,8 @@ private fun CenteredAppContent(
         ) {
             AnimatedVisibility(
                 visible = syncError != null,
-                enter = expandVertically(animationSpec = tween(220)) + fadeIn(animationSpec = tween(180)),
-                exit = shrinkVertically(animationSpec = tween(200)) + fadeOut(animationSpec = tween(140)),
+                enter = expandVertically(animationSpec = Motion.soft()) + fadeIn(animationSpec = Motion.fadeFast),
+                exit = shrinkVertically(animationSpec = Motion.soft()) + fadeOut(animationSpec = Motion.fadeFast),
             ) {
                 SyncErrorBanner(
                     message = syncError ?: "",
@@ -277,34 +276,34 @@ private fun AppNavHost(
         startDestination = Routes.DASHBOARD,
         modifier = modifier,
         enterTransition = {
-            fadeIn(animationSpec = tween(300, easing = FastOutSlowInEasing)) +
+            fadeIn(animationSpec = Motion.fadeMedium) +
                 slideInVertically(
-                    animationSpec = tween(320, easing = FastOutSlowInEasing),
+                    animationSpec = Motion.soft(),
                     initialOffsetY = { it / 12 },
                 ) +
                 scaleIn(
-                    animationSpec = tween(320, easing = FastOutSlowInEasing),
+                    animationSpec = Motion.soft(),
                     initialScale = 0.985f,
                 )
         },
         exitTransition = {
-            fadeOut(animationSpec = tween(180))
+            fadeOut(animationSpec = Motion.fadeFast)
         },
         popEnterTransition = {
-            fadeIn(animationSpec = tween(300, easing = FastOutSlowInEasing)) +
+            fadeIn(animationSpec = Motion.fadeMedium) +
                 slideInVertically(
-                    animationSpec = tween(320, easing = FastOutSlowInEasing),
+                    animationSpec = Motion.soft(),
                     initialOffsetY = { it / 12 },
                 ) +
                 scaleIn(
-                    animationSpec = tween(320, easing = FastOutSlowInEasing),
+                    animationSpec = Motion.soft(),
                     initialScale = 0.985f,
                 )
         },
         popExitTransition = {
-            fadeOut(animationSpec = tween(180)) +
+            fadeOut(animationSpec = Motion.fadeFast) +
                 slideOutVertically(
-                    animationSpec = tween(200, easing = FastOutSlowInEasing),
+                    animationSpec = Motion.soft(),
                     targetOffsetY = { -it / 16 },
                 )
         },

@@ -1,12 +1,11 @@
 package com.lunaru.controlfinanciero.ui.components
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -36,6 +35,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lunaru.controlfinanciero.ui.theme.Motion
 
 /** Elemento de la barra inferior con animación líquida. */
 data class LiquidNavItem(
@@ -67,10 +67,7 @@ fun LiquidBottomNav(
     LaunchedEffect(selectedIndex) {
         animPos.animateTo(
             targetValue = selectedIndex.toFloat(),
-            animationSpec = spring(
-                dampingRatio = 0.75f,
-                stiffness = Spring.StiffnessMedium,
-            ),
+            animationSpec = Motion.settle(),
         )
     }
 
@@ -120,12 +117,15 @@ fun LiquidBottomNav(
             items.forEachIndexed { index, item ->
                 val selected = index == selectedIndex
                 val interactionSource = remember { MutableInteractionSource() }
+                val pressed by interactionSource.collectIsPressedAsState()
+                val pressScale by animateFloatAsState(
+                    targetValue = if (pressed) 0.92f else 1f,
+                    animationSpec = Motion.press(),
+                    label = "navPress",
+                )
                 val iconScale by animateFloatAsState(
                     targetValue = if (selected) 1.06f else 1f,
-                    animationSpec = spring(
-                        dampingRatio = 0.75f,
-                        stiffness = Spring.StiffnessMedium,
-                    ),
+                    animationSpec = Motion.pop(),
                     label = "iconScale",
                 )
                 Column(
@@ -150,8 +150,9 @@ fun LiquidBottomNav(
                         tint = if (selected) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.graphicsLayer {
-                            scaleX = iconScale
-                            scaleY = iconScale
+                            val scale = iconScale * pressScale
+                            scaleX = scale
+                            scaleY = scale
                         },
                     )
                     Text(

@@ -6,6 +6,7 @@ import androidx.core.net.toUri
 import androidx.core.graphics.toColorInt
 import android.content.res.Configuration
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -45,6 +46,7 @@ import com.lunaru.controlfinanciero.ui.components.ConfirmDeleteDialog
 import com.lunaru.controlfinanciero.ui.components.DatePickerDialogCustom
 import com.lunaru.controlfinanciero.ui.components.MonthCalendarGrid
 import com.lunaru.controlfinanciero.ui.components.appTextFieldColors
+import com.lunaru.controlfinanciero.ui.components.pressScale
 import com.lunaru.controlfinanciero.util.Alphabetical
 import com.lunaru.controlfinanciero.util.DurationFormat
 import com.lunaru.controlfinanciero.viewmodel.SaaSViewModel
@@ -80,6 +82,8 @@ fun CitaFormDialog(
 
     var showError by remember { mutableStateOf(value = false) }
     var duplicateError by remember { mutableStateOf(false) }
+    val cancelInteraction = remember { MutableInteractionSource() }
+    val submitInteraction = remember { MutableInteractionSource() }
 
     // Appointment Fields
     val selectedServices = remember { 
@@ -113,6 +117,9 @@ fun CitaFormDialog(
         }
     }
 
+    val activeEmployees = remember(employees) {
+        employees.filter { it.activa }
+    }
     var selectedEmployee by remember { 
         mutableStateOf(
             employees.find { it.id == initialCita?.empleadoId }
@@ -220,12 +227,15 @@ fun CitaFormDialog(
                 .padding(vertical = 12.dp)
                 .testTag("cita_form_dialog")
         ) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .padding(horizontal = 20.dp)
+                        .padding(top = 20.dp, bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                 item {
                     Text(
                         text = title,
@@ -598,23 +608,23 @@ fun CitaFormDialog(
                                 expanded = employeeExpanded,
                                 onDismissRequest = { employeeExpanded = false }
                             ) {
-                                if (employees.isEmpty()) {
+                                // Option to leave unassigned
+                                DropdownMenuItem(
+                                    text = { Text("Sin asignar", color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                    onClick = {
+                                        selectedEmployee = null
+                                        employeeExpanded = false
+                                    }
+                                )
+                                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+                                if (activeEmployees.isEmpty()) {
                                     DropdownMenuItem(
-                                        text = { Text("No hay personal registrado") },
+                                        text = { Text("No hay personal activo") },
                                         onClick = { employeeExpanded = false }
                                     )
                                 } else {
-                                    // Option to leave unassigned
-                                    DropdownMenuItem(
-                                        text = { Text("Sin asignar", color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                                        onClick = {
-                                            selectedEmployee = null
-                                            employeeExpanded = false
-                                        }
-                                    )
-                                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-                                    employees.forEach { emp ->
+                                    activeEmployees.forEach { emp ->
                                         val color = try { Color(emp.color.toColorInt()) } catch (e: Exception) { Color.Gray }
                                         DropdownMenuItem(
                                             text = {
@@ -706,70 +716,78 @@ fun CitaFormDialog(
                         }
                     }
 
-                    // --- SAVE / CANCEL BUTTONS ---
-                    item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            OutlinedButton(
-                                onClick = onDismiss,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                            ) {
-                                Text("Cancelar", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (initialCita != null || selectedClientTab == 0) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        shape = RoundedCornerShape(12.dp),
+                        interactionSource = cancelInteraction,
+                        modifier = Modifier
+                            .pressScale(cancelInteraction)
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Text("Cancelar", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    val hour = timePickerState.hour
+                    val minute = timePickerState.minute
+                    val isPm = hour >= 12
+                    val displayHour = if (hour == 0 || hour == 12) 12 else hour % 12
+                    val period = if (isPm) "PM" else "AM"
+                    val finalFormattedTime = String.format(Locale.getDefault(), "%02d:%02d %s", displayHour, minute, period)
+
+                    Button(
+                        onClick = {
+                            val requiredFieldsComplete = searchClientQuery.isNotBlank() &&
+                                appointmentDateInput.isNotBlank() &&
+                                selectedServices.isNotEmpty()
+                            if (requiredFieldsComplete && !durationInvalid) {
+                                val finalServiceStr = selectedServices.joinToString(", ") { it.nombre }
+                                val durInt = DurationFormat.combine(durationHoursInt, durationMinutesInt)
+                                    .takeIf { it > 0 } ?: 60
+                                onSave(selectedClient, searchClientQuery, selectedClient?.celular ?: inlineCellular, finalServiceStr, selectedEmployee, appointmentDateInput, finalFormattedTime, durInt)
+
+                                // Clear fields after saving to avoid confusion
+                                inlineName = ""
+                                inlineLastName = ""
+                                inlineCellular = ""
+                                searchClientQuery = ""
+                                selectedClient = null
+                                onDismiss()
+                            } else if (!requiredFieldsComplete) {
+                                showError = true
                             }
-
-                            Spacer(modifier = Modifier.width(12.dp))
-
-                            val hour = timePickerState.hour
-                            val minute = timePickerState.minute
-                            val isPm = hour >= 12
-                            val displayHour = if (hour == 0 || hour == 12) 12 else hour % 12
-                            val period = if (isPm) "PM" else "AM"
-                            val finalFormattedTime = String.format(Locale.getDefault(), "%02d:%02d %s", displayHour, minute, period)
-
-                            Button(
-                                onClick = {
-                                    val requiredFieldsComplete = searchClientQuery.isNotBlank() &&
-                                        appointmentDateInput.isNotBlank() &&
-                                        selectedServices.isNotEmpty()
-                                    if (requiredFieldsComplete && !durationInvalid) {
-                                        val finalServiceStr = selectedServices.joinToString(", ") { it.nombre }
-                                        val durInt = DurationFormat.combine(durationHoursInt, durationMinutesInt)
-                                            .takeIf { it > 0 } ?: 60
-                                        onSave(selectedClient, searchClientQuery, selectedClient?.celular ?: inlineCellular, finalServiceStr, selectedEmployee, appointmentDateInput, finalFormattedTime, durInt)
-
-                                        // Clear fields after saving to avoid confusion
-                                        inlineName = ""
-                                        inlineLastName = ""
-                                        inlineCellular = ""
-                                        searchClientQuery = ""
-                                        selectedClient = null
-                                        onDismiss()
-                                    } else if (!requiredFieldsComplete) {
-                                        showError = true
-                                    }
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .weight(1.3f)
-                                    .height(48.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                            ) {
-                                Icon(imageVector = Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(if (initialCita == null) "Agendar" else "Guardar", maxLines = 1)
-                            }
-                        }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        interactionSource = submitInteraction,
+                        modifier = Modifier
+                            .pressScale(submitInteraction)
+                            .weight(1.3f)
+                            .height(48.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                    ) {
+                        Icon(imageVector = Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(if (initialCita == null) "Agendar" else "Guardar", maxLines = 1)
                     }
                 }
+            }
             }
         }
     }
 }
+
 
 /** La fecha se guarda como yyyy-MM-dd y se muestra como dd-MM-yyyy. */
 private fun isoDateToDisplay(iso: String): String {

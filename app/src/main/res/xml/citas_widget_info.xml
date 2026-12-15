@@ -8,7 +8,7 @@
     android:targetCellHeight="2"
     android:updatePeriodMillis="1800000"
     android:resizeMode="horizontal|vertical"
-    android:initialLayout="@layout/glance_default_loading_layout"
+    android:initialLayout="@layout/citas_widget_loading"
     android:previewImage="@mipmap/ic_launcher"
     android:description="@string/citas_widget_description"
     android:widgetCategory="home_screen" />

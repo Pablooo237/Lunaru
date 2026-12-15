@@ -365,4 +365,61 @@ class CajaTest {
         assertEquals("2026-02-28", DayKey.plusMonths("2026-01-31", 1))
         assertEquals("2026-01-28", DayKey.plusMonths("2026-02-28", -1))
     }
+
+    @Test
+    fun `diaCaja uses the opening amount as the initial cash`() {
+        val day = millisAt(2026, 11, 14)
+        val apertura = AperturaCaja(
+            id = "2026-12-14",
+            fecha = "2026-12-14",
+            montoInicial = 50.0,
+            abiertoEn = 1_000L,
+            actualizadoEn = 1_000L,
+        )
+
+        val dia = Caja.diaCaja(
+            transacciones = listOf(
+                transaccion("INGRESOS", 20.0, "Efectivo", day),
+                transaccion("EGRESOS", 5.0, "Efectivo", day),
+            ),
+            fecha = "2026-12-14",
+            cashMethods = cashMethods,
+            cierres = emptyMap(),
+            hoy = "2026-12-14",
+            aperturas = mapOf("2026-12-14" to apertura),
+        )
+
+        assertEquals(apertura, dia.apertura)
+        assertEquals(6500L, dia.esperadoCents)
+        assertNull(dia.cierre)
+    }
+
+    @Test
+    fun `diaCaja keeps compatibility with legacy closes without opening`() {
+        val day = millisAt(2026, 11, 14)
+        val cierre = CierreCaja(
+            id = "2026-12-14",
+            fecha = "2026-12-14",
+            saldoInicial = 30.0,
+            totalIngresos = 20.0,
+            efectivoIngresos = 20.0,
+            esperado = 50.0,
+            contado = 50.0,
+            diferencia = 0.0,
+            cantidadMovimientos = 1,
+            cerradoEn = 2_000L,
+        )
+
+        val dia = Caja.diaCaja(
+            transacciones = listOf(transaccion("INGRESOS", 20.0, "Efectivo", day)),
+            fecha = "2026-12-14",
+            cashMethods = cashMethods,
+            cierres = mapOf("2026-12-14" to cierre),
+            hoy = "2026-12-14",
+        )
+
+        assertEquals(cierre, dia.cierre)
+        assertNull(dia.apertura)
+        assertEquals(5000L, dia.esperadoCents)
+    }
 }

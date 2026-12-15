@@ -19,9 +19,5 @@
 # instancia por nombre de clase al ejecutarlos.
 -keep class com.lunaru.controlfinanciero.notification.AppointmentNotificationWorker { *; }
 
-# Glance resuelve los callbacks y las clases del widget por nombre desde el
-# launcher. Si R8 las renombra, los toques del widget fallan en silencio.
+# El widget se resuelve por nombre de componente desde el launcher.
 -keep class com.lunaru.controlfinanciero.widget.** { *; }
--keep class * implements androidx.glance.appwidget.action.ActionCallback { *; }
--keep class * extends androidx.glance.appwidget.GlanceAppWidget { *; }
--keep class * extends androidx.glance.appwidget.GlanceAppWidgetReceiver { *; }

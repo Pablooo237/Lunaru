@@ -145,6 +145,7 @@ data class AppTypography(
         fontSize = 34.sp,
         lineHeight = 40.sp,
         letterSpacing = (-0.5).sp,
+        fontFeatureSettings = "tnum",
     ),
     val amountMedium: TextStyle = TextStyle(
         fontFamily = InterFontFamily,
@@ -152,6 +153,7 @@ data class AppTypography(
         fontSize = 18.sp,
         lineHeight = 24.sp,
         letterSpacing = 0.sp,
+        fontFeatureSettings = "tnum",
     ),
     val amountSmall: TextStyle = TextStyle(
         fontFamily = InterFontFamily,
@@ -159,6 +161,7 @@ data class AppTypography(
         fontSize = 15.sp,
         lineHeight = 20.sp,
         letterSpacing = 0.sp,
+        fontFeatureSettings = "tnum",
     ),
     val meta: TextStyle = TextStyle(
         fontFamily = InterFontFamily,

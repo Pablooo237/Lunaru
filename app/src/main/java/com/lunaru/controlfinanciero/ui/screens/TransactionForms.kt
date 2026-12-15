@@ -5,6 +5,7 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
@@ -38,6 +39,7 @@ import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.*
+import com.lunaru.controlfinanciero.ui.components.pressScale
 import com.lunaru.controlfinanciero.ui.theme.AppTheme
 
 /** Fila del formulario para un método adicional del pago dividido. */
@@ -868,6 +870,7 @@ fun IncomeFormContent(
 
     Spacer(modifier = Modifier.height(20.dp))
 
+    val submitInteraction = remember { MutableInteractionSource() }
     Button(
         onClick = {
             val pagos = buildList {
@@ -905,7 +908,9 @@ fun IncomeFormContent(
             }
         },
         colors = ButtonDefaults.buttonColors(containerColor = AppTheme.colors.positive),
+        interactionSource = submitInteraction,
         modifier = Modifier
+            .pressScale(submitInteraction)
             .fillMaxWidth()
             .height(48.dp),
         shape = RoundedCornerShape(12.dp),
@@ -1283,6 +1288,7 @@ fun ExpenseFormContent(
 
     Spacer(modifier = Modifier.height(20.dp))
 
+    val submitInteraction = remember { MutableInteractionSource() }
     Button(
         onClick = {
             val isEmployeeValid = if (selectedCategory == "Personal") selectedEmployee.isNotBlank() else true
@@ -1303,7 +1309,9 @@ fun ExpenseFormContent(
             }
         },
         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+        interactionSource = submitInteraction,
         modifier = Modifier
+            .pressScale(submitInteraction)
             .fillMaxWidth()
             .height(48.dp),
         shape = RoundedCornerShape(12.dp),

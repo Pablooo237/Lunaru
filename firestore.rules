@@ -261,6 +261,24 @@ service cloud.firestore {
         allow delete: if isOwner(negocioId)
           && licenseAllowsWrites(negocioId);
       }
+
+      match /aperturas/{aperturaId} {
+        function valid(data) {
+          return data.id is string && data.id == aperturaId
+            && data.fecha is string && data.fecha.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+            && data.fecha == aperturaId
+            && data.montoInicial is number && data.montoInicial >= 0 && data.montoInicial <= 1000000000
+            && data.abiertoEn is int && data.abiertoEn > 0
+            && data.actualizadoEn is int && data.actualizadoEn > 0;
+        }
+        // Una apertura por día: el id del documento es la fecha.
+        allow read: if isOwnerOrAdmin(negocioId);
+        allow create, update: if isOwner(negocioId)
+          && licenseAllowsWrites(negocioId)
+          && valid(request.resource.data);
+        allow delete: if isOwner(negocioId)
+          && licenseAllowsWrites(negocioId);
+      }
     }
   }
 }

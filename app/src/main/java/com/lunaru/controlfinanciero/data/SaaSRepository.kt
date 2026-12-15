@@ -34,6 +34,7 @@ class SaaSRepository(private val startupCache: StartupCache) {
     private var appointmentsListener: ListenerRegistration? = null
     private var transactionsListener: ListenerRegistration? = null
     private var cashClosesListener: ListenerRegistration? = null
+    private var cashOpeningsListener: ListenerRegistration? = null
     private var employeesListener: ListenerRegistration? = null
     private var servicesListener: ListenerRegistration? = null
     private var configListener: ListenerRegistration? = null
@@ -80,6 +81,9 @@ class SaaSRepository(private val startupCache: StartupCache) {
 
     private val _cierres = MutableStateFlow<List<CierreCaja>>(emptyList())
     val cierres: StateFlow<List<CierreCaja>> = _cierres.asStateFlow()
+
+    private val _aperturas = MutableStateFlow<List<AperturaCaja>>(emptyList())
+    val aperturas: StateFlow<List<AperturaCaja>> = _aperturas.asStateFlow()
 
     private val _empleados = MutableStateFlow<List<Empleado>>(emptyList())
     val empleados: StateFlow<List<Empleado>> = _empleados.asStateFlow()
@@ -377,6 +381,7 @@ class SaaSRepository(private val startupCache: StartupCache) {
         _citas.value = emptyList()
         _transacciones.value = emptyList()
         _cierres.value = emptyList()
+        _aperturas.value = emptyList()
         _empleados.value = emptyList()
         _servicios.value = emptyList()
         _config.value = SaaSConfig()
@@ -514,6 +519,23 @@ class SaaSRepository(private val startupCache: StartupCache) {
                 _cierres.value = list
             }
 
+        // 4c. Aperturas de caja (un documento por día)
+        cashOpeningsListener = firestore?.collection("negocios")?.document(negocioId)?.collection("aperturas")
+            ?.addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    Log.e(tag, "Error listening aperturas", error)
+                    _syncError.value = "No se pudieron sincronizar las aperturas de caja."
+                    return@addSnapshotListener
+                }
+                val list = snapshot?.documents
+                    ?.mapNotNull { it.toObject(AperturaCaja::class.java)?.apply { id = it.id } }
+                    ?.sortedByDescending { it.fecha }
+                    ?: emptyList()
+                _syncError.value = null
+                _isLoadingData.value = false
+                _aperturas.value = list
+            }
+
         // 5. Personal (Empleados)
         employeesListener = firestore?.collection("negocios")?.document(negocioId)?.collection("personal")
             ?.addSnapshotListener { snapshot, error ->
@@ -584,6 +606,7 @@ class SaaSRepository(private val startupCache: StartupCache) {
         appointmentsListener?.remove()
         transactionsListener?.remove()
         cashClosesListener?.remove()
+        cashOpeningsListener?.remove()
         employeesListener?.remove()
         servicesListener?.remove()
         configListener?.remove()
@@ -592,6 +615,7 @@ class SaaSRepository(private val startupCache: StartupCache) {
         appointmentsListener = null
         transactionsListener = null
         cashClosesListener = null
+        cashOpeningsListener = null
         employeesListener = null
         servicesListener = null
         configListener = null
@@ -690,6 +714,15 @@ class SaaSRepository(private val startupCache: StartupCache) {
         val negocioId = activeNegocioIdOrThrow()
         negociosRef(negocioId).collection("cierres").document(fecha).delete().await()
         _cierres.value = _cierres.value.filterNot { it.fecha == fecha }
+    }
+
+    // APERTURAS DE CAJA (document id = fecha yyyy-MM-dd)
+    suspend fun saveApertura(apertura: AperturaCaja) {
+        val negocioId = activeNegocioIdOrThrow()
+        val toSave = apertura.copy(id = apertura.fecha)
+        negociosRef(negocioId).collection("aperturas").document(apertura.fecha).set(toSave).await()
+        _aperturas.value = (_aperturas.value.filterNot { it.fecha == apertura.fecha } + toSave)
+            .sortedByDescending { it.fecha }
     }
 
     // EMPLEADOS

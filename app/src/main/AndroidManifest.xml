@@ -46,6 +46,11 @@
                 android:resource="@xml/citas_widget_info" />
         </receiver>
 
+        <service
+            android:name="com.lunaru.controlfinanciero.widget.CitasCalendarService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
         <receiver
             android:name="com.lunaru.controlfinanciero.notification.AppointmentReminderReceiver"
             android:exported="false" />

@@ -44,6 +44,7 @@ import com.lunaru.controlfinanciero.data.EstadoDia
 import com.lunaru.controlfinanciero.data.EstadoDiferencia
 import com.lunaru.controlfinanciero.data.MetodoResumen
 import com.lunaru.controlfinanciero.data.Money
+import com.lunaru.controlfinanciero.ui.components.AnimatedMoneyText
 import com.lunaru.controlfinanciero.ui.components.BadgeTone
 import com.lunaru.controlfinanciero.ui.components.StatusBadge
 import com.lunaru.controlfinanciero.ui.theme.AppTheme
@@ -185,10 +186,11 @@ fun CajaHero(
                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
             )
             Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = formatCents(esperadoCents, formatter),
+            AnimatedMoneyText(
+                value = esperadoCents / 100.0,
                 style = AppTheme.typography.amountLarge,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
+                formatter = formatter,
                 modifier = Modifier.testTag("caja_expected_amount"),
             )
             Text(
@@ -203,19 +205,22 @@ fun CajaHero(
             ) {
                 CajaHeroMetric(
                     label = "Ingresos",
-                    value = formatCents(ingresosCents, formatter),
+                    cents = ingresosCents,
+                    formatter = formatter,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.weight(1f),
                 )
                 CajaHeroMetric(
                     label = "Egresos",
-                    value = formatCents(egresosCents, formatter),
+                    cents = egresosCents,
+                    formatter = formatter,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.weight(1f),
                 )
                 CajaHeroMetric(
                     label = "Neto total",
-                    value = formatCents(netoCents, formatter),
+                    cents = netoCents,
+                    formatter = formatter,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.weight(1f),
                 )
@@ -227,7 +232,8 @@ fun CajaHero(
 @Composable
 private fun CajaHeroMetric(
     label: String,
-    value: String,
+    cents: Long,
+    formatter: NumberFormat,
     color: Color,
     modifier: Modifier = Modifier,
 ) {
@@ -237,10 +243,11 @@ private fun CajaHeroMetric(
             style = AppTheme.typography.meta,
             color = color.copy(alpha = 0.75f),
         )
-        Text(
-            text = value,
+        AnimatedMoneyText(
+            value = cents / 100.0,
             style = AppTheme.typography.amountSmall,
             color = color,
+            formatter = formatter,
         )
     }
 }

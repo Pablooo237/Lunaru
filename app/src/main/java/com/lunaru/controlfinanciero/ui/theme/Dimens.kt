@@ -15,6 +15,7 @@ data class Dimens(
     val itemSpacing: Dp = 12.dp,
     val sectionSpacing: Dp = 20.dp,
     val cardRadius: Dp = 24.dp,
+    val innerRadius: Dp = 16.dp,
     val dialogRadius: Dp = 24.dp,
     val fieldRadius: Dp = 12.dp,
     val chipRadius: Dp = 12.dp,

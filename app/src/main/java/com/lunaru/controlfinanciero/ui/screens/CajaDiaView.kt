@@ -1,6 +1,7 @@
 package com.lunaru.controlfinanciero.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +48,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.lunaru.controlfinanciero.data.AperturaCaja
 import com.lunaru.controlfinanciero.data.Caja
 import com.lunaru.controlfinanciero.data.CierreCaja
 import com.lunaru.controlfinanciero.data.DayKey
@@ -57,6 +59,7 @@ import com.lunaru.controlfinanciero.ui.components.AppCard
 import com.lunaru.controlfinanciero.ui.components.BadgeTone
 import com.lunaru.controlfinanciero.ui.components.StatusBadge
 import com.lunaru.controlfinanciero.ui.components.appTextFieldColors
+import com.lunaru.controlfinanciero.ui.components.pressScale
 import com.lunaru.controlfinanciero.ui.theme.AppTheme
 import com.lunaru.controlfinanciero.viewmodel.SaaSViewModel
 import java.text.NumberFormat
@@ -85,11 +88,12 @@ fun CajaDiaView(
 
     val esFuturo = fecha > DayKey.current()
     val cierre = diaActual.cierre
+    val apertura = diaActual.apertura
     val resumen = diaActual.resumen
 
-    var saldoInicialText by rememberSaveable(fecha) {
-        mutableStateOf(cierre?.let { formatInput(it.saldoInicial) } ?: "0")
-    }
+    var aperturaText by rememberSaveable(fecha) { mutableStateOf("") }
+    var showEditApertura by rememberSaveable(fecha) { mutableStateOf(false) }
+    var editAperturaText by rememberSaveable(fecha) { mutableStateOf("") }
     var contadoText by rememberSaveable(fecha) {
         mutableStateOf(cierre?.let { formatInput(it.contado) } ?: "")
     }
@@ -107,21 +111,23 @@ fun CajaDiaView(
         val key = cierre?.cerradoEn ?: 0L
         if (lastCloseKey == key) return@LaunchedEffect
         if (cierre != null) {
-            saldoInicialText = formatInput(cierre.saldoInicial)
             contadoText = formatInput(cierre.contado)
             notas = cierre.notas
         } else {
-            saldoInicialText = "0"
             contadoText = ""
             notas = ""
         }
         lastCloseKey = key
     }
 
-    val saldoParsed = Caja.parseMonto(saldoInicialText)
+    val aperturaParsed = Caja.parseMonto(aperturaText)
     val contadoParsed = Caja.parseMonto(contadoText)
-    val saldoCents = saldoParsed?.let { Money.toCents(it) } ?: 0L
-    val esperadoLiveCents = Caja.esperadoCents(resumen, saldoCents)
+    // El fondo inicial sale de la apertura; los cierres viejos sin apertura
+    // conservan el saldo que tenían guardado.
+    val saldoBaseCents = apertura?.let { Money.toCents(it.montoInicial) }
+        ?: cierre?.let { Money.toCents(it.saldoInicial) }
+        ?: 0L
+    val esperadoLiveCents = Caja.esperadoCents(resumen, saldoBaseCents)
     val esperadoCents = cierre?.let { Money.toCents(it.esperado) } ?: esperadoLiveCents
     val diferenciaLiveCents = contadoParsed?.let {
         Caja.diferenciaCents(Money.toCents(it), esperadoLiveCents)
@@ -177,58 +183,85 @@ fun CajaDiaView(
         }
 
         if (!esFuturo && cierre == null) {
-            item {
-                ConteoCard(
-                    saldoInicialText = saldoInicialText,
-                    onSaldoChange = { saldoInicialText = filterMoneyInput(it) },
-                    contadoText = contadoText,
-                    onContadoChange = { contadoText = filterMoneyInput(it) },
-                    esperadoCents = esperadoLiveCents,
-                    diferenciaCents = diferenciaLiveCents,
-                    formatter = formatter,
-                    readOnly = isAdmin,
-                    cashMethodsEmpty = config.cashMethods.isEmpty() ||
-                        config.paymentMethods.none { pm ->
-                            config.cashMethods.any { it.equals(pm, ignoreCase = true) }
-                        },
-                )
-            }
-
-            if (!isAdmin) {
+            if (apertura == null) {
                 item {
-                    OutlinedTextField(
-                        value = notas,
-                        onValueChange = { notas = it.take(1000) },
-                        label = { Text("Notas del cierre (opcional)") },
-                        placeholder = { Text("Ej.: se dejó cambio, faltó un vuelto, etc.") },
-                        minLines = 2,
-                        maxLines = 4,
-                        keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.Sentences,
-                            imeAction = ImeAction.Default,
-                        ),
-                        colors = appTextFieldColors(),
-                        shape = RoundedCornerShape(AppTheme.dimens.fieldRadius),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("caja_notes_input"),
+                    AperturaCard(
+                        montoText = aperturaText,
+                        onMontoChange = { aperturaText = filterMoneyInput(it) },
+                        readOnly = isAdmin,
+                        canOpen = aperturaParsed != null,
+                        onOpen = {
+                            aperturaParsed?.let { monto -> viewModel.abrirCaja(fecha, monto) }
+                        },
+                    )
+                }
+            } else {
+                item {
+                    CajaAbiertaCard(
+                        apertura = apertura,
+                        formatter = formatter,
+                        isAdmin = isAdmin,
+                        onEdit = {
+                            editAperturaText = formatInput(apertura.montoInicial)
+                            showEditApertura = true
+                        },
                     )
                 }
 
                 item {
-                    Button(
-                        onClick = { showConfirmClose = true },
-                        enabled = contadoParsed != null && saldoParsed != null,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(AppTheme.dimens.buttonHeight)
-                            .testTag("caja_close_button"),
-                        shape = RoundedCornerShape(AppTheme.dimens.chipRadius),
-                    ) {
-                        Text(
-                            text = "Cerrar caja del día",
-                            style = AppTheme.typography.buttonLabel,
+                    ConteoCard(
+                        contadoText = contadoText,
+                        onContadoChange = { contadoText = filterMoneyInput(it) },
+                        esperadoCents = esperadoLiveCents,
+                        diferenciaCents = diferenciaLiveCents,
+                        formatter = formatter,
+                        readOnly = isAdmin,
+                        cashMethodsEmpty = config.cashMethods.isEmpty() ||
+                            config.paymentMethods.none { pm ->
+                                config.cashMethods.any { it.equals(pm, ignoreCase = true) }
+                            },
+                    )
+                }
+
+                if (!isAdmin) {
+                    item {
+                        OutlinedTextField(
+                            value = notas,
+                            onValueChange = { notas = it.take(1000) },
+                            label = { Text("Notas del cierre (opcional)") },
+                            placeholder = { Text("Ej.: se dejó cambio, faltó un vuelto, etc.") },
+                            minLines = 2,
+                            maxLines = 4,
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Sentences,
+                                imeAction = ImeAction.Default,
+                            ),
+                            colors = appTextFieldColors(),
+                            shape = RoundedCornerShape(AppTheme.dimens.fieldRadius),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("caja_notes_input"),
                         )
+                    }
+
+                    item {
+                        val closeInteraction = remember { MutableInteractionSource() }
+                        Button(
+                            onClick = { showConfirmClose = true },
+                            enabled = contadoParsed != null,
+                            interactionSource = closeInteraction,
+                            modifier = Modifier
+                                .pressScale(closeInteraction, enabled = contadoParsed != null)
+                                .fillMaxWidth()
+                                .height(AppTheme.dimens.buttonHeight)
+                                .testTag("caja_close_button"),
+                            shape = RoundedCornerShape(AppTheme.dimens.chipRadius),
+                        ) {
+                            Text(
+                                text = "Cerrar caja del día",
+                                style = AppTheme.typography.buttonLabel,
+                            )
+                        }
                     }
                 }
             }
@@ -300,10 +333,10 @@ fun CajaDiaView(
     }
 
     if (showConfirmClose) {
-        val saldo = saldoParsed ?: 0.0
         val contado = contadoParsed ?: 0.0
         ConfirmCloseDialog(
             fecha = fecha,
+            saldoInicialCents = saldoBaseCents,
             esperadoCents = esperadoLiveCents,
             contadoCents = Money.toCents(contado),
             diferenciaCents = Caja.diferenciaCents(Money.toCents(contado), esperadoLiveCents),
@@ -311,9 +344,60 @@ fun CajaDiaView(
             formatter = formatter,
             onConfirm = {
                 showConfirmClose = false
-                viewModel.cerrarCaja(fecha, saldo, contado, notas)
+                viewModel.cerrarCaja(fecha, contado, notas)
             },
             onDismiss = { showConfirmClose = false },
+        )
+    }
+
+    if (showEditApertura && apertura != null) {
+        val editParsed = Caja.parseMonto(editAperturaText)
+        AlertDialog(
+            onDismissRequest = { showEditApertura = false },
+            title = { Text("Editar apertura") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Monto con el que se abrió la caja del ${DayKey.longLabel(fecha)}.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = editAperturaText,
+                        onValueChange = { editAperturaText = filterMoneyInput(it) },
+                        label = { Text("Fondo inicial") },
+                        prefix = { Text("$") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Decimal,
+                            imeAction = ImeAction.Done,
+                        ),
+                        colors = appTextFieldColors(),
+                        shape = RoundedCornerShape(AppTheme.dimens.fieldRadius),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("caja_edit_apertura_input"),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        editParsed?.let { monto ->
+                            showEditApertura = false
+                            viewModel.actualizarApertura(fecha, monto)
+                        }
+                    },
+                    enabled = editParsed != null,
+                ) {
+                    Text("Guardar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditApertura = false }) {
+                    Text("Cancelar")
+                }
+            },
         )
     }
 
@@ -323,8 +407,8 @@ fun CajaDiaView(
             title = { Text("Reabrir cierre") },
             text = {
                 Text(
-                    "Se borrará el cierre del ${DayKey.longLabel(fecha)} y el día quedará pendiente. " +
-                        "El conteo y las notas guardadas se perderán. ¿Continuar?",
+                    "Se borrará el cierre del ${DayKey.longLabel(fecha)} y la caja quedará abierta " +
+                        "con el mismo fondo inicial. El conteo y las notas guardadas se perderán. ¿Continuar?",
                 )
             },
             confirmButton = {
@@ -350,9 +434,122 @@ fun CajaDiaView(
 }
 
 @Composable
+private fun AperturaCard(
+    montoText: String,
+    onMontoChange: (String) -> Unit,
+    readOnly: Boolean,
+    canOpen: Boolean,
+    onOpen: () -> Unit,
+) {
+    AppCard {
+        Text(
+            text = "Apertura de caja",
+            style = AppTheme.typography.sectionTitle,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = "Ingresá con cuánto efectivo abrís la caja. Ese monto será el fondo inicial del cierre.",
+            style = AppTheme.typography.meta,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+
+        if (readOnly) {
+            Text(
+                text = "La caja de este día todavía no fue abierta.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            OutlinedTextField(
+                value = montoText,
+                onValueChange = onMontoChange,
+                label = { Text("Fondo inicial") },
+                placeholder = { Text("Con cuánto abrís la caja") },
+                prefix = { Text("$") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Decimal,
+                    imeAction = ImeAction.Done,
+                ),
+                colors = appTextFieldColors(),
+                shape = RoundedCornerShape(AppTheme.dimens.fieldRadius),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("caja_apertura_input"),
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            val openInteraction = remember { MutableInteractionSource() }
+            Button(
+                onClick = onOpen,
+                enabled = canOpen,
+                interactionSource = openInteraction,
+                modifier = Modifier
+                    .pressScale(openInteraction, enabled = canOpen)
+                    .fillMaxWidth()
+                    .height(AppTheme.dimens.buttonHeight)
+                    .testTag("caja_open_button"),
+                shape = RoundedCornerShape(AppTheme.dimens.chipRadius),
+            ) {
+                Text(
+                    text = "Abrir caja",
+                    style = AppTheme.typography.buttonLabel,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CajaAbiertaCard(
+    apertura: AperturaCaja,
+    formatter: NumberFormat,
+    isAdmin: Boolean,
+    onEdit: () -> Unit,
+) {
+    AppCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Caja abierta",
+                style = AppTheme.typography.sectionTitle,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            StatusBadge(text = "ABIERTA", tone = BadgeTone.Positive)
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        CajaLine("Fondo inicial", formatMonto(apertura.montoInicial, formatter), strong = true)
+        if (apertura.abiertoEn > 0L) {
+            val sdf = remember { SimpleDateFormat("d MMM yyyy · HH:mm", Locale("es", "ES")) }
+            Text(
+                text = "Abierta el ${sdf.format(Date(apertura.abiertoEn))}",
+                style = AppTheme.typography.meta,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (!isAdmin) {
+            Spacer(modifier = Modifier.height(10.dp))
+            val editInteraction = remember { MutableInteractionSource() }
+            OutlinedButton(
+                onClick = onEdit,
+                interactionSource = editInteraction,
+                modifier = Modifier
+                    .pressScale(editInteraction)
+                    .fillMaxWidth()
+                    .testTag("caja_edit_apertura_button"),
+                shape = RoundedCornerShape(AppTheme.dimens.chipRadius),
+            ) {
+                Text("Editar fondo inicial")
+            }
+        }
+    }
+}
+
+@Composable
 private fun ConteoCard(
-    saldoInicialText: String,
-    onSaldoChange: (String) -> Unit,
     contadoText: String,
     onContadoChange: (String) -> Unit,
     esperadoCents: Long,
@@ -393,23 +590,6 @@ private fun ConteoCard(
             Spacer(modifier = Modifier.height(10.dp))
         }
 
-        OutlinedTextField(
-            value = saldoInicialText,
-            onValueChange = onSaldoChange,
-            label = { Text("Fondo inicial") },
-            placeholder = { Text("Con cuánto abrió la caja") },
-            prefix = { Text("$") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
-            colors = appTextFieldColors(),
-            shape = RoundedCornerShape(AppTheme.dimens.fieldRadius),
-            enabled = !readOnly,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("caja_saldo_inicial_input"),
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
         CajaLine(
             label = "Debería haber",
             value = formatCents(esperadoCents, formatter),
@@ -584,6 +764,7 @@ private fun MovimientoRow(trans: Transaccion, formatter: NumberFormat) {
 @Composable
 private fun ConfirmCloseDialog(
     fecha: String,
+    saldoInicialCents: Long,
     esperadoCents: Long,
     contadoCents: Long,
     diferenciaCents: Long,
@@ -608,6 +789,7 @@ private fun ConfirmCloseDialog(
                     style = AppTheme.typography.cardTitle,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
+                CajaLine("Fondo inicial", formatCents(saldoInicialCents, formatter))
                 CajaLine("Esperado", formatCents(esperadoCents, formatter))
                 CajaLine("Contado", formatCents(contadoCents, formatter))
                 CajaLine(

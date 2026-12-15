@@ -137,15 +137,23 @@ object Caja {
         cashMethods: List<String>,
         cierres: Map<String, CierreCaja>,
         hoy: String = DayKey.current(),
+        aperturas: Map<String, AperturaCaja> = emptyMap(),
     ): DiaCaja {
         val resumen = resumenDia(transacciones, fecha, cashMethods)
         val cierre = cierres[fecha]
+        val apertura = aperturas[fecha]
+        // Compatibilidad: los cierres viejos guardaban el fondo inicial sin
+        // documento de apertura.
+        val saldoBaseCents = cierre?.let { Money.toCents(it.saldoInicial) }
+            ?: apertura?.let { Money.toCents(it.montoInicial) }
+            ?: 0L
         val esperado = cierre?.let { Money.toCents(it.esperado) }
-            ?: (resumen.efectivoIngresosCents - resumen.efectivoEgresosCents)
+            ?: esperadoCents(resumen, saldoBaseCents)
         return DiaCaja(
             fecha = fecha,
             resumen = resumen,
             cierre = cierre,
+            apertura = apertura,
             estado = estadoDia(fecha, resumen, cierre, hoy),
             esperadoCents = esperado,
             diferenciaCents = cierre?.let { Money.toCents(it.diferencia) } ?: 0L,
@@ -158,10 +166,11 @@ object Caja {
         cashMethods: List<String>,
         cierres: Map<String, CierreCaja>,
         hoy: String = DayKey.current(),
+        aperturas: Map<String, AperturaCaja> = emptyMap(),
     ): SemanaCaja {
         val inicio = DayKey.weekStart(fecha)
         val dias = DayKey.weekDates(fecha).map { dia ->
-            diaCaja(transacciones, dia, cashMethods, cierres, hoy)
+            diaCaja(transacciones, dia, cashMethods, cierres, hoy, aperturas)
         }
         return SemanaCaja(
             inicio = inicio,
@@ -186,10 +195,11 @@ object Caja {
         cashMethods: List<String>,
         cierres: Map<String, CierreCaja>,
         hoy: String = DayKey.current(),
+        aperturas: Map<String, AperturaCaja> = emptyMap(),
     ): MesCaja {
         val mes = DayKey.month(fecha)
         val dias = DayKey.datesOfMonth(fecha).map { dia ->
-            diaCaja(transacciones, dia, cashMethods, cierres, hoy)
+            diaCaja(transacciones, dia, cashMethods, cierres, hoy, aperturas)
         }
         return MesCaja(
             mes = mes,
@@ -246,6 +256,7 @@ data class DiaCaja(
     val estado: EstadoDia,
     val esperadoCents: Long,
     val diferenciaCents: Long,
+    val apertura: AperturaCaja? = null,
 )
 
 data class SemanaCaja(

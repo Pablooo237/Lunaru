@@ -1,7 +1,6 @@
 package com.lunaru.controlfinanciero.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -36,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.lunaru.controlfinanciero.ui.theme.AppTheme
+import com.lunaru.controlfinanciero.ui.theme.Motion
 import kotlinx.coroutines.delay
 
 /**
@@ -88,8 +88,8 @@ fun AppToastHost(
     ) {
         AnimatedVisibility(
             visible = state.visible && state.message != null,
-            enter = slideInVertically(animationSpec = tween(260)) { -it } + fadeIn(animationSpec = tween(200)),
-            exit = slideOutVertically(animationSpec = tween(200)) { -it } + fadeOut(animationSpec = tween(160)),
+            enter = slideInVertically(animationSpec = Motion.soft()) { -it } + fadeIn(animationSpec = Motion.fadeFast),
+            exit = slideOutVertically(animationSpec = Motion.soft()) { -it } + fadeOut(animationSpec = Motion.fadeFast),
         ) {
             val colors = AppTheme.colors
             val background = if (state.isError) {

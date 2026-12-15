@@ -1,9 +1,11 @@
 package com.lunaru.controlfinanciero.ui.screens
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
@@ -21,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -45,7 +48,9 @@ import com.lunaru.controlfinanciero.ui.components.EmptyState
 import com.lunaru.controlfinanciero.ui.components.ShimmerBox
 import com.lunaru.controlfinanciero.ui.components.CollectAppEvents
 import com.lunaru.controlfinanciero.ui.components.rememberToastState
+import com.lunaru.controlfinanciero.ui.components.pressScale
 import com.lunaru.controlfinanciero.ui.theme.AppTheme
+import com.lunaru.controlfinanciero.ui.theme.Motion
 import com.lunaru.controlfinanciero.ui.components.AppDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -88,6 +93,7 @@ fun DashboardScreen(
 
     var showFormDialog by remember { mutableStateOf(value = false) }
     var selectedFormTab by remember { mutableIntStateOf(0) } // 0: Income, 1: Expense
+    val fabInteraction = remember { MutableInteractionSource() }
 
     val toastState = rememberToastState()
 
@@ -209,7 +215,10 @@ fun DashboardScreen(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                     shape = CircleShape,
-                    modifier = Modifier.testTag("dashboard_fab"),
+                    interactionSource = fabInteraction,
+                    modifier = Modifier
+                        .testTag("dashboard_fab")
+                        .pressScale(fabInteraction),
                 ) {
                     Icon(
                         imageVector = Icons.Default.Add,
@@ -234,24 +243,24 @@ fun DashboardScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("license_badge"),
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(AppTheme.dimens.cardRadius),
                     colors = CardDefaults.cardColors(containerColor = cardBgColor),
                     border = BorderStroke(1.dp, borderColor),
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(10.dp)
+                                    .size(8.dp)
                                     .drawBehind {
                                         drawCircle(
                                             color = positiveColor.copy(alpha = pulseAlpha),
@@ -262,14 +271,15 @@ fun DashboardScreen(
                             Column {
                                 Text(
                                     text = "LICENCIA: ${negocio?.nombreLocal?.uppercase()?.takeIf { it.isNotBlank() } ?: "SPA & GLAMOUR"}",
-                                    fontSize = 10.sp,
+                                    fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = secondaryTextColor,
-                                    letterSpacing = 0.5.sp,
+                                    letterSpacing = 0.4.sp,
+                                    maxLines = 1,
                                 )
                                 Text(
                                     text = "Suscripción Activa",
-                                    fontSize = 14.sp,
+                                    fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = mainTextColor,
                                 )
@@ -288,14 +298,14 @@ fun DashboardScreen(
                         }
                         Surface(
                             color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(10.dp),
                         ) {
                             Text(
                                 text = "EXP: $expDateStr",
-                                fontSize = 10.sp,
+                                fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             )
                         }
                     }
@@ -309,6 +319,21 @@ fun DashboardScreen(
                 }
                 val selectedMonthLabel = remember(selectedMonth) { viewModel.monthLabel(selectedMonth) }
                 var monthMenuExpanded by remember { mutableStateOf(value = false) }
+                val monthInteraction = remember { MutableInteractionSource() }
+                val arrowRotation by animateFloatAsState(
+                    targetValue = if (monthMenuExpanded) 180f else 0f,
+                    animationSpec = Motion.settle(),
+                    label = "monthArrow",
+                )
+                val monthBorderColor by animateColorAsState(
+                    targetValue = if (monthMenuExpanded) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+                    } else {
+                        borderColor
+                    },
+                    animationSpec = Motion.settle(),
+                    label = "monthBorder",
+                )
 
                 Row(
                     modifier = Modifier
@@ -330,9 +355,12 @@ fun DashboardScreen(
                             onClick = { monthMenuExpanded = true },
                             colors = ButtonDefaults.buttonColors(containerColor = cardBgColor, contentColor = mainTextColor),
                             shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, borderColor),
+                            border = BorderStroke(1.dp, monthBorderColor),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            modifier = Modifier.testTag("month_selector"),
+                            interactionSource = monthInteraction,
+                            modifier = Modifier
+                                .testTag("month_selector")
+                                .pressScale(monthInteraction),
                         ) {
                             Icon(
                                 imageVector = Icons.Default.CalendarMonth,
@@ -352,7 +380,9 @@ fun DashboardScreen(
                                 imageVector = Icons.Default.ArrowDropDown,
                                 contentDescription = "Cambiar Mes",
                                 tint = secondaryTextColor,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .rotate(arrowRotation),
                             )
                         }
 
@@ -388,7 +418,7 @@ fun DashboardScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("balance_card"),
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(AppTheme.dimens.cardRadius),
                     colors = CardDefaults.cardColors(containerColor = Color.Transparent),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 ) {
@@ -472,7 +502,7 @@ fun DashboardScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("next_appointment_card"),
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(AppTheme.dimens.cardRadius),
                     colors = CardDefaults.cardColors(containerColor = cardBgColor),
                     border = BorderStroke(1.dp, borderColor),
                 ) {
@@ -608,7 +638,7 @@ fun DashboardScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("payment_methods_card"),
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(AppTheme.dimens.cardRadius),
                     colors = CardDefaults.cardColors(containerColor = cardBgColor),
                     border = BorderStroke(1.dp, borderColor),
                 ) {
@@ -712,7 +742,7 @@ fun DashboardScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("employee_commissions_card"),
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(AppTheme.dimens.cardRadius),
                     colors = CardDefaults.cardColors(containerColor = cardBgColor),
                     border = BorderStroke(1.dp, borderColor),
                 ) {
@@ -857,7 +887,7 @@ fun DashboardScreen(
             },
         ) {
             Card(
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(AppTheme.dimens.cardRadius),
                 colors = CardDefaults.cardColors(containerColor = cardBgColor),
                 modifier = Modifier
                     .widthIn(max = 500.dp)

@@ -1,8 +1,6 @@
 package com.lunaru.controlfinanciero.ui.components
 
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -11,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import com.lunaru.controlfinanciero.ui.theme.Motion
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.abs
@@ -40,7 +39,7 @@ fun AnimatedMoneyText(
     val targetCents = value * 100
     val animatedCents by animateFloatAsState(
         targetValue = targetCents.toFloat(),
-        animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
+        animationSpec = Motion.soft(),
         label = "money",
     )
     // Al terminar la animación usa el Double exacto original: evita el redondeo de
@@ -49,7 +48,7 @@ fun AnimatedMoneyText(
     Text(
         text = signPrefix + formatter.format(shownCents / 100.0),
         color = color,
-        style = style,
+        style = style.copy(fontFeatureSettings = "tnum"),
         modifier = modifier,
     )
 }

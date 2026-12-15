@@ -2,7 +2,7 @@ package com.lunaru.controlfinanciero.ui.screens
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -22,16 +22,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lunaru.controlfinanciero.ui.theme.AppAccent
 import com.lunaru.controlfinanciero.ui.theme.AppTheme
+import com.lunaru.controlfinanciero.ui.theme.Motion
 import com.lunaru.controlfinanciero.viewmodel.SaaSViewModel
 
 /**
@@ -219,8 +222,11 @@ fun TemasTabContent(viewModel: SaaSViewModel) {
                         )
                         Text(
                             text = "$1,240.00",
-                            fontSize = 28.sp,
-                            fontWeight = FontWeight.Bold,
+                            style = TextStyle(
+                                fontSize = 28.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum",
+                            ),
                             color = Color.White,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -319,12 +325,12 @@ private fun AccentOption(
     }
     val animatedContainer by animateColorAsState(
         targetValue = containerColor,
-        animationSpec = tween(180),
+        animationSpec = Motion.settle(),
         label = "accentContainer",
     )
     val borderWidth by animateDpAsState(
         targetValue = if (selected) 2.dp else 1.dp,
-        animationSpec = tween(180),
+        animationSpec = Motion.settle(),
         label = "accentBorderWidth",
     )
     val borderColor by animateColorAsState(
@@ -333,8 +339,18 @@ private fun AccentOption(
         } else {
             MaterialTheme.colorScheme.outlineVariant
         },
-        animationSpec = tween(180),
+        animationSpec = Motion.settle(),
         label = "accentBorderColor",
+    )
+    val swatchScale by animateFloatAsState(
+        targetValue = if (selected) 1.08f else 1f,
+        animationSpec = Motion.pop(),
+        label = "accentSwatchScale",
+    )
+    val checkProgress by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = Motion.pop(),
+        label = "accentCheck",
     )
 
     val labelColor = if (selected) {
@@ -365,17 +381,28 @@ private fun AccentOption(
                     modifier = Modifier
                         .size(32.dp)
                         .clip(CircleShape)
-                        .background(accent.swatch),
+                        .background(accent.swatch)
+                        .then(
+                            Modifier.graphicsLayer {
+                                scaleX = swatchScale
+                                scaleY = swatchScale
+                            },
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (selected) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = null,
-                            tint = if (accent.swatch.luminance() > 0.5f) Color.Black else Color.White,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        tint = if (accent.swatch.luminance() > 0.5f) Color.Black else Color.White,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .graphicsLayer {
+                                val scale = 0.6f + 0.4f * checkProgress
+                                scaleX = scale
+                                scaleY = scale
+                                alpha = checkProgress
+                            },
+                    )
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(

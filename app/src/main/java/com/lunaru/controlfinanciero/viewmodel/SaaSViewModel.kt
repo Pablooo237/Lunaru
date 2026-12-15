@@ -29,6 +29,7 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
     val citas = repository.citas
     val transacciones = repository.transacciones
     val cierres = repository.cierres
+    val aperturas = repository.aperturas
     val empleados = repository.empleados
     val servicios = repository.servicios
     val config = repository.config
@@ -478,12 +479,60 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // --- CAJA ACTIONS ---
-    fun cerrarCaja(fecha: String, saldoInicial: Double, contado: Double, notas: String) {
+    private fun validarApertura(fecha: String, montoInicial: Double): Boolean {
+        if (fecha > DayKey.current()) {
+            viewModelScope.launch { _events.emit(AppEvent.Error("No se puede abrir un día futuro.")) }
+            return false
+        }
+        if (montoInicial < 0.0 || !montoInicial.isFinite() || montoInicial > 1_000_000_000.0) {
+            viewModelScope.launch { _events.emit(AppEvent.Error("El monto de apertura debe ser válido y no negativo.")) }
+            return false
+        }
+        if (cierres.value.any { it.fecha == fecha }) {
+            viewModelScope.launch { _events.emit(AppEvent.Error("Ese día ya tiene un cierre. Reabrilo para editarlo.")) }
+            return false
+        }
+        return true
+    }
+
+    fun abrirCaja(fecha: String, montoInicial: Double) {
+        if (!validarApertura(fecha, montoInicial)) return
+        val ahora = System.currentTimeMillis()
+        val apertura = AperturaCaja(
+            id = fecha,
+            fecha = fecha,
+            montoInicial = Money.fromCents(Money.toCents(montoInicial)),
+            abiertoEn = ahora,
+            actualizadoEn = ahora,
+        )
+        launchOp("Apertura de caja guardada") {
+            repository.saveApertura(apertura)
+        }
+    }
+
+    fun actualizarApertura(fecha: String, montoInicial: Double) {
+        if (!validarApertura(fecha, montoInicial)) return
+        val existente = aperturas.value.firstOrNull { it.fecha == fecha }
+        if (existente == null) {
+            abrirCaja(fecha, montoInicial)
+            return
+        }
+        launchOp("Apertura de caja actualizada") {
+            repository.saveApertura(
+                existente.copy(
+                    montoInicial = Money.fromCents(Money.toCents(montoInicial)),
+                    actualizadoEn = System.currentTimeMillis(),
+                )
+            )
+        }
+    }
+
+    fun cerrarCaja(fecha: String, contado: Double, notas: String) {
         if (fecha > DayKey.current()) {
             viewModelScope.launch { _events.emit(AppEvent.Error("No se puede cerrar un día futuro.")) }
             return
         }
-        if (saldoInicial < 0.0 || !saldoInicial.isFinite() || contado < 0.0 || !contado.isFinite()) {
+        if (contado < 0.0 || !contado.isFinite()) {
             viewModelScope.launch { _events.emit(AppEvent.Error("Los montos deben ser válidos y no negativos.")) }
             return
         }
@@ -495,10 +544,15 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
             viewModelScope.launch { _events.emit(AppEvent.Error("Ese día ya tiene un cierre. Reabrilo para volver a cerrar.")) }
             return
         }
+        val apertura = aperturas.value.firstOrNull { it.fecha == fecha }
+        if (apertura == null) {
+            viewModelScope.launch { _events.emit(AppEvent.Error("Primero abrí la caja del día.")) }
+            return
+        }
 
         val cfg = config.value
         val resumen = Caja.resumenDia(transacciones.value, fecha, cfg.cashMethods)
-        val saldoInicialCents = Money.toCents(saldoInicial)
+        val saldoInicialCents = Money.toCents(apertura.montoInicial)
         val contadoCents = Money.toCents(contado)
         val esperadoCents = Caja.esperadoCents(resumen, saldoInicialCents)
         val ahora = System.currentTimeMillis()
@@ -525,7 +579,22 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun reabrirCaja(fecha: String) {
+        val cierre = cierres.value.firstOrNull { it.fecha == fecha }
+        val tieneApertura = aperturas.value.any { it.fecha == fecha }
         launchOp("Cierre reabierto") {
+            // Los cierres viejos no tenían documento de apertura: al reabrirlos
+            // conservamos su fondo inicial como apertura para no perderlo.
+            if (cierre != null && !tieneApertura) {
+                repository.saveApertura(
+                    AperturaCaja(
+                        id = fecha,
+                        fecha = fecha,
+                        montoInicial = cierre.saldoInicial,
+                        abiertoEn = cierre.cerradoEn.takeIf { it > 0 } ?: System.currentTimeMillis(),
+                        actualizadoEn = System.currentTimeMillis(),
+                    )
+                )
+            }
             repository.deleteCierre(fecha)
         }
     }
@@ -839,42 +908,48 @@ class SaaSViewModel(application: Application) : AndroidViewModel(application) {
     val cajaDia: StateFlow<DiaCaja?> = combine(
         transacciones,
         cierres,
+        aperturas,
         cajaFecha,
         config,
-    ) { transList, closeList, fecha, cfg ->
+    ) { transList, closeList, openList, fecha, cfg ->
         Caja.diaCaja(
             transacciones = transList,
             fecha = fecha,
             cashMethods = cfg.cashMethods,
             cierres = closeList.associateBy { it.fecha },
+            aperturas = openList.associateBy { it.fecha },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val cajaSemana: StateFlow<SemanaCaja?> = combine(
         transacciones,
         cierres,
+        aperturas,
         cajaFecha,
         config,
-    ) { transList, closeList, fecha, cfg ->
+    ) { transList, closeList, openList, fecha, cfg ->
         Caja.semana(
             transacciones = transList,
             fecha = fecha,
             cashMethods = cfg.cashMethods,
             cierres = closeList.associateBy { it.fecha },
+            aperturas = openList.associateBy { it.fecha },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val cajaMes: StateFlow<MesCaja?> = combine(
         transacciones,
         cierres,
+        aperturas,
         cajaFecha,
         config,
-    ) { transList, closeList, fecha, cfg ->
+    ) { transList, closeList, openList, fecha, cfg ->
         Caja.mes(
             transacciones = transList,
             fecha = fecha,
             cashMethods = cfg.cashMethods,
             cierres = closeList.associateBy { it.fecha },
+            aperturas = openList.associateBy { it.fecha },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 

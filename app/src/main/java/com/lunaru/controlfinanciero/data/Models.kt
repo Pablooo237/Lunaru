@@ -129,6 +129,19 @@ data class CierreCaja(
     var actualizadoEn: Long = 0L,
 )
 
+/**
+ * Apertura diaria de caja: el efectivo con el que se abre el cajón. El id del
+ * documento en Firestore también es la fecha (`yyyy-MM-dd`), así que hay una
+ * apertura por día. El cierre toma este monto como fondo inicial.
+ */
+data class AperturaCaja(
+    var id: String = "",
+    var fecha: String = "", // yyyy-MM-dd
+    var montoInicial: Double = 0.0,
+    var abiertoEn: Long = 0L,
+    var actualizadoEn: Long = 0L,
+)
+
 data class Servicio(
     var id: String = "",
     var nombre: String = "",
